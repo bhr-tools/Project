@@ -179,7 +179,7 @@ a.waits:hover { text-decoration: underline; }
 .list-item.closing .list-name { color: var(--text-muted); font-style: italic; }
 .list-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-meta { color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
-.group-item { flex-direction: column; }
+.group-item { flex-direction: column; align-items: stretch; gap: 2px; }
 .group-item .list-name { white-space: normal; }
 
 .project-pane { flex: 1; min-width: 0; padding: 24px 0 48px 28px; }
@@ -509,6 +509,9 @@ body.late-gate .tabs, body.late-gate #settings, body.late-gate #tabbar { display
   .cards { grid-template-columns: 1fr; }
   .chart .bar-row { grid-template-columns: 110px minmax(0, 1fr) 60px; }
   .alert { flex-wrap: wrap; }
+  /* Today's rows: the long meta (project · milestone) goes under the title. */
+  .today-row { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 0; }
+  .today-row .row-meta { grid-column: 2; }
   .command { display: none; }
 
   .projects, .links { display: block; min-height: 0; }
@@ -519,12 +522,17 @@ body.late-gate .tabs, body.late-gate #settings, body.late-gate #tabbar { display
   .step-more { opacity: 1; }
   .step-note, .link-line { margin-left: 38px; }
   .step-num { display: none; }
-  /* The whole span fits the screen: names and dates wrap, the date column goes. */
-  .tl-row { grid-template-columns: 116px 66px minmax(0, 1fr) 0; padding-block: 6px; }
-  .tl-pace { white-space: nowrap; }
-  .tl-header { padding-block: 0; }
-  .tl-name, .tl-sub { white-space: normal; overflow-wrap: anywhere; }
-  .tl-name { padding-right: 8px; }
+  /* Each project on two lines: its name and pace, then its bar across the
+     whole width. The rows hide the week lines behind their text. */
+  .tl-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name pace" "track track"; min-height: 0; padding: 8px 0 4px; }
+  .tl-row:not(.tl-grid-row) { position: relative; }
+  .tl-row > .tl-name { grid-area: name; padding: 0 8px 0 10px; background: var(--bg); }
+  .tl-row > .tl-pace { grid-area: pace; white-space: nowrap; font-size: var(--fs-sm); background: var(--bg); align-self: stretch; }
+  .tl-row > .tl-track { grid-area: track; min-height: 22px; }
+  .tl-header, .tl-grid-row { grid-template-columns: 1fr; grid-template-areas: "track"; padding: 0; }
+  .tl-grid-row { grid-template-rows: 1fr; }
+  .tl-grid-row > .tl-track { align-self: stretch; height: auto; }
+  .tl-header > .tl-name, .tl-header > .tl-pace, .tl-grid-row > .tl-name, .tl-grid-row > .tl-pace { display: none; }
   .tl-end { display: none; }
   .tl-month.edge { display: none; }
   .pace-chart { padding: 8px; overflow: visible; }
@@ -532,7 +540,6 @@ body.late-gate .tabs, body.late-gate #settings, body.late-gate #tabbar { display
   .tl-legend .spacer { flex-basis: 100%; }
   .op-why, .op-note { padding-left: 0; }
   .link-pane { overflow-x: auto; }
-  .link-groups > p { padding: 0; }
   .field-row { grid-template-columns: 1fr; }
   .late-page { margin-top: 0; }
   .late-title { display: none; } /* the large title says it */
