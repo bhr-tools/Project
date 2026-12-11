@@ -1,0 +1,8 @@
+data/
+/project
+*.db
+*.db-*
+*.v1-backup
+result
+seed/
+tests/e2e/out/

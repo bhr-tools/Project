@@ -1,0 +1,10 @@
+// Package web embeds the browser application. The kit serves its own files
+// under /kit/.
+package web
+
+import "embed"
+
+// Files holds the static assets served at the site root.
+//
+//go:embed index.html manifest.webmanifest css js icons
+var Files embed.FS

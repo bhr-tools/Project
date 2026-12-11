@@ -1,0 +1,391 @@
+/* Layers of js/overlay.js: popovers and menus, bottom sheets, modal dialogs
+   (full-screen pages on phones), toasts. Reads only the roles and scales of
+   base.css: an app restyles them by overriding those, or with its own rules
+   after this file. */
+
+/* ==========================================================================
+   Popover and menu
+   ========================================================================== */
+
+.popover {
+  position: fixed;
+  z-index: 1500;
+  max-width: min(340px, calc(100vw - 16px));
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.popover.scrollable { max-height: 320px; }
+.sheet-head { display: contents; }
+.sheet-head > .sheet-title { display: none; }
+.sheet-foot { display: none; }
+.sheet-backdrop { position: fixed; inset: 0; z-index: 1400; background: var(--backdrop); }
+
+.menu { display: flex; flex-direction: column; gap: 1px; }
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font-size: var(--fs-md);
+  text-align: left;
+  transition: background-color 0.12s;
+}
+.menu-item:hover { background: var(--surface-hover); }
+.menu-item.selected { color: var(--accent); font-weight: 600; }
+.menu-item.danger { color: var(--danger); }
+.menu-item.danger:hover { background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.menu-item > .icon { color: var(--text-muted); }
+.menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-hint { color: var(--text-dim); font-size: var(--fs-xs); }
+.menu-separator { height: 1px; margin: 4px 2px; background: var(--border); }
+
+/* ==========================================================================
+   Modal
+   ========================================================================== */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--backdrop);
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+.modal-overlay.open { opacity: 1; }
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: 88dvh;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transform: translateY(8px) scale(0.98);
+  transition: transform 0.18s ease;
+}
+.modal:focus { outline: none; }
+.modal-overlay.open .modal { transform: none; }
+
+/* The header holds only the title: every exit is in the footer (D7). */
+.modal-header { display: flex; align-items: center; gap: 8px; padding: 16px 20px 12px; }
+.modal-title { flex: 1; min-width: 0; font-size: var(--fs-lg); font-weight: 700; }
+.modal-action:disabled { opacity: 0.5; }
+
+.modal-body { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 0 20px 18px; overflow-y: auto; overscroll-behavior: contain; }
+.modal-header + .modal-body { padding-top: 2px; }
+.modal-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
+.dialog-message { color: var(--text-muted); font-size: var(--fs); }
+
+/* ==========================================================================
+   Toast
+   ========================================================================== */
+
+.toast {
+  position: fixed;
+  right: 24px;
+  bottom: 44px;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: var(--fs-md);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+  transition: opacity 0.2s, transform 0.2s;
+}
+.toast.open { opacity: 1; pointer-events: auto; transform: none; }
+.toast.error { border-color: var(--danger); color: var(--danger); }
+.toast.success { border-color: var(--accent); }
+.toast-message { flex: 1; min-width: 0; }
+.toast-action {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--select);
+  border-radius: var(--r-sm);
+  color: var(--select);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.toast-action:hover { background: var(--select); color: var(--on-accent); }
+
+/* ==========================================================================
+   Phones
+   ========================================================================== */
+
+@media (max-width: 768px) {
+  /* Popovers become bottom sheets with a title and a close button, above the
+     iOS keyboard (--vv-* are set in overlay.js). */
+  .popover.sheet {
+    inset: auto 0 0 0;
+    bottom: var(--vv-bottom, 0);
+    width: 100%;
+    max-width: none;
+    max-height: min(85dvh, var(--vv-height, 100dvh));
+    padding: 12px 14px calc(16px + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+    animation: kit-sheet-up 0.25s cubic-bezier(0.3, 1, 0.3, 1);
+  }
+  .sheet .sheet-head { display: block; padding: 0 0 12px 4px; }
+  .sheet .sheet-head > .sheet-title { display: block; font-size: var(--fs-lg); font-weight: 700; }
+  .sheet .sheet-foot { display: flex; padding-top: 10px; }
+  .sheet .sheet-foot > .button { flex: 1; min-height: 44px; }
+  /* Key hints mean nothing without a keyboard (D20). */
+  .menu-hint, .key-hint { display: none; }
+  .sheet .menu-item { min-height: 46px; font-size: var(--fs-lg); }
+
+  /* Dialogs are full-screen pages pushed from the right: back on the left,
+     the title in the middle, the action on the right. The page follows the
+     visible area (keyboard), and being opaque leaves iOS 26 nothing to blur. */
+  .modal-overlay { align-items: stretch; padding: 0; top: var(--vv-top, 0); bottom: auto; height: var(--vv-height, 100%); background: transparent; }
+  .modal {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    background: var(--bg);
+    box-shadow: -12px 0 24px rgba(0, 0, 0, 0.08);
+    transform: translateX(100%);
+    transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .modal-overlay.open .modal { transform: none; }
+  .modal-overlay.dragging .modal { transition: none; }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-height: calc(48px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) var(--gutter) 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .modal-title { flex: 0 1 auto; overflow: hidden; font-size: var(--fs-lg); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+  .modal-body { flex: 1; padding: 16px var(--gutter) 24px; }
+  .modal-header + .modal-body { padding-top: 16px; }
+  .modal-footer { flex-shrink: 0; padding: 8px var(--gutter) calc(8px + env(safe-area-inset-bottom)); }
+  .modal-footer .button { flex: 1; }
+
+  .toast { right: 16px; left: 16px; bottom: calc(16px + var(--tabbar-h, 0px) + env(safe-area-inset-bottom)); max-width: none; }
+  /* Above a page's bottom bar (Cancel / Save), never over it. */
+  body.has-modal .toast { bottom: calc(var(--vv-bottom, 0px) + 16px + env(safe-area-inset-bottom)); }
+  body.has-modal:has(.modal-footer) .toast { bottom: calc(var(--vv-bottom, 0px) + 76px + env(safe-area-inset-bottom)); }
+  /* An open bottom sheet keeps its buttons: the toast goes to the top. */
+  body:has(.popover.sheet) .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
+}
+
+@keyframes kit-sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+
+/* ==========================================================================
+   ? help (js/help.js)
+   ========================================================================== */
+
+.modal.help { width: min(680px, 100%); }
+.help-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; }
+.help-title { margin: 10px 0 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.help-group:first-child .help-title, .help-group:nth-child(2) .help-title { margin-top: 0; }
+.help-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: var(--fs-md); }
+.help-keys { display: flex; gap: 4px; }
+@media (max-width: 768px) { .help-grid { grid-template-columns: 1fr; } }
+
+/* ==========================================================================
+   Suggestions under a field (js/suggest.js)
+   ========================================================================== */
+
+.kit-suggest {
+  position: fixed;
+  z-index: 1600;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.kit-suggest[hidden] { display: none; }
+.kit-suggest-header {
+  padding: 6px 10px 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.kit-suggest-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  text-align: left;
+  transition: background-color 0.12s, color 0.12s;
+}
+.kit-suggest-item > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-suggest-item:hover, .kit-suggest-item.active { color: var(--accent); background: var(--surface-hover); }
+.kit-suggest-item.current { color: var(--accent); }
+.kit-suggest-item.new { color: var(--text-muted); font-style: italic; }
+.kit-suggest-empty { padding: 10px; color: var(--text-dim); font-size: var(--fs-sm); font-style: italic; text-align: center; }
+
+/* ==========================================================================
+   Bar of group actions (js/selbar.js)
+   ========================================================================== */
+
+.selection-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 44px;
+  z-index: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - 32px);
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: var(--fs-sm);
+  transform: translateX(-50%);
+  animation: selection-in 0.18s ease-out;
+}
+.selection-bar[hidden] { display: none; }
+@keyframes selection-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+.selection-count { margin-right: 6px; color: var(--accent); font-weight: 700; white-space: nowrap; }
+.selection-actions { display: flex; gap: 2px; }
+.selection-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  white-space: nowrap;
+}
+.selection-action:hover:not(:disabled), .selection-action.is-open { background: var(--surface-hover); }
+.selection-action.danger { color: var(--danger); }
+.selection-action:disabled { opacity: 0.4; cursor: default; }
+.selection-close { margin-left: 2px; }
+body.has-modal .selection-bar { display: none; }
+@media (max-width: 768px) {
+  .selection-bar {
+    left: 12px;
+    right: 12px;
+    bottom: calc(var(--tabbar-h, 0px) + 12px + env(safe-area-inset-bottom));
+    max-width: none;
+    border-radius: var(--r-sheet);
+    transform: none;
+  }
+  @keyframes selection-in { from { opacity: 0; transform: translateY(12px); } }
+  .selection-count { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .selection-action { height: 40px; }
+  .selection-action:has(.icon) { width: 40px; justify-content: center; padding: 0; }
+  .selection-action:has(.icon) .selection-label { display: none; }
+  body.selecting .toast { bottom: calc(var(--tabbar-h, 0px) + 76px + env(safe-area-inset-bottom)); }
+}
+
+/* ==========================================================================
+   Day field and month calendar (js/datefield.js)
+   ========================================================================== */
+
+.date-field { position: relative; display: flex; align-items: center; width: 100%; }
+.date-field > .date-input { padding-right: calc(var(--control-h) + 2px); }
+.date-field > .date-input.invalid { border-color: var(--danger); }
+.date-field > .date-button { position: absolute; right: 1px; top: 50%; transform: translateY(-50%); }
+.date-field.is-open > .date-input { border-color: var(--accent); box-shadow: var(--ring); }
+
+.date-popover { padding: 10px; }
+.cal { display: flex; flex-direction: column; gap: 8px; width: 252px; max-width: 100%; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; padding-left: 6px; }
+.cal-title { font-weight: 600; }
+.cal-nav { display: flex; gap: 2px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-weekday { padding: 2px 0 4px; color: var(--text-dim); font-size: var(--fs-xs); font-weight: 600; text-align: center; }
+.cal-day {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-full);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.12s, color 0.12s;
+}
+.cal-day:hover { background: var(--surface-hover); }
+.cal-day.outside { color: var(--text-dim); }
+.cal-day.today { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); font-weight: 600; }
+.cal-day.selected { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.cal-foot { display: flex; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.popover.sheet .cal { width: 100%; }
+
+.time-field { position: relative; display: inline-flex; }
+.time-field > .time-input { width: 5.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.time-field > .time-input.invalid { border-color: var(--danger); }
+.time-list {
+  position: fixed; z-index: 1700;
+  max-height: 220px; padding: 4px; overflow-y: auto;
+  border: 1px solid var(--border); border-radius: var(--r);
+  background: var(--surface); box-shadow: var(--shadow);
+}
+.time-option {
+  display: flex; justify-content: space-between; gap: 12px; padding: 5px 8px;
+  border-radius: var(--r-sm); font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer;
+}
+.time-option:hover, .time-option.active { background: var(--surface-hover); }
+.time-option.active { box-shadow: inset 3px 0 0 var(--accent); }
+.time-meta { color: var(--text-dim); }
+
+/* Offline copy (kit js/connection.js): discreet, never blocking. */
+.kit-offline-pill {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 2500;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.kit-offline-pill[hidden] { display: none; }
