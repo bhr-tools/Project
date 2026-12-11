@@ -42,7 +42,8 @@ export function renderDeadlines(main) {
   for (let d = (7 - s.weekday) % 7 || 7; d < span; d += 7) weeks.push(d);
 
   const scale = h('div', { class: 'tl-scale' }, months.map((m) => {
-    const el = h('span', { class: 'tl-month' }, m.label);
+    // A month that starts at the very end has no room for its name on a phone.
+    const el = h('span', { class: ['tl-month', m.d > span * 0.8 && 'edge'] }, m.label);
     el.style.left = pct(m.d);
     return el;
   }));

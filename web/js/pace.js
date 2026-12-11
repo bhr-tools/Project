@@ -131,11 +131,12 @@ export function paceSection() {
     s.weekly + (s.habits || 0) > 0 ? h('p', { class: 'muted small' }, `${[s.weekly > 0 && 'Weekly projects', s.habits > 0 && 'habits'].filter(Boolean).join(' and ').replace(/^h/, 'H')} add ${pace(s.weekly + (s.habits || 0))} on top.`) : null);
 }
 
-const W = 1000;
-const H = 280;
 const PAD = { l: 44, r: 16, t: 16, b: 34 };
 
 function chart(s, plan, periods) {
+  // A phone draws on a narrower page: the whole span fits, the text keeps its size.
+  const W = matchMedia('(max-width: 768px)').matches ? 400 : 1000;
+  const H = 280;
   const { rates, K, points } = plan;
   const total = points.reduce((a, p) => a + p.hours, 0);
   const span = K + 1;

@@ -102,7 +102,7 @@ function datesSection(n) {
   const fig = figure('0 0 520 176', 'A milestone covers its step and the steps before it; the date covers everything', [
     [0, 1, 2, 3, 4, 5].map((i) => block(i * 40, 20, 36, 24, i < 2 ? 'blk acc' : 'blk', String(i + 1))).join(''),
     diamond(58, 8, 4, 'milestone'),
-    span(0, 76, 58, 'steps 1–2 = 2 h', 'acc'),
+    span(0, 76, 58, '', 'acc') + text(0, 72, 'steps 1–2 = 2 h', 'small acc'),
     span(0, 236, 88, 'all 6 steps = 6 h'),
     `<line x1="0" y1="132" x2="510" y2="132" class="axis"/>`,
     `<line x1="2" y1="120" x2="2" y2="144" class="today"/>`,
@@ -144,7 +144,7 @@ function datesSection(n) {
 
 function weeklySection() {
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const fig = figure('0 0 520 118', 'A weekly project: what is left of the week divided by the days before Sunday', [
+  const fig = figure('0 0 520 96', 'A weekly project: what is left of the week divided by the days before Sunday', [
     days.map((d, i) => {
       const x = i * 74;
       const cls = i === 0 ? 'blk acc' : i < 3 ? 'blk past' : i === 3 ? 'blk now' : 'blk soon';
@@ -152,8 +152,7 @@ function weeklySection() {
       return block(x, 14, 68, 46, cls) + text(x + 34, 32, d, 'in strong', 'middle') + text(x + 34, 50, sub, 'in small', 'middle');
     }).join(''),
     span(222, 516, 74, '2 h left ÷ 4 days (today included)', 'acc'),
-    text(0, 112, 'Next Monday the week starts again at 3 h: what was not done is lost, not carried over.', 'small dim'),
-  ].join(''));
+  ].join(''), 'Next Monday the week starts again at 3 h: what was not done is lost, not carried over.');
   return section('weekly', 'Weekly projects and single tasks',
     pair([
       p('A project without a date can have ', h('strong', {}, 'hours a week'), ' (a language, a side project). It asks what is left of those hours this week ÷ the days before Sunday.'),
@@ -174,7 +173,7 @@ function linksSection() {
     text(0, 118, 'Lab · no date', 'strong'),
     ['B1', 'B2', 'B3'].map((s, i) => block(i * 104, 128, 96, 28, i < 2 ? (i === 1 ? 'chip awaited acc' : 'chip acc') : 'chip', s)).join(''),
     `<path d="M152 126 C 152 90, 260 96, 260 56" class="link-path" marker-end="url(#arrow-link)"/>`,
-    text(214, 88, 'waits for', 'small link', 'middle'),
+    text(270, 90, 'waits for', 'small link'),
     `<line x1="200" y1="122" x2="200" y2="166" class="inner"/>`,
     text(200, 180, 'inner date: when A3 must start for Report to keep its pace', 'small link', 'middle'),
   ].join(''));
