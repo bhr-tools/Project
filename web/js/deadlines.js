@@ -1,8 +1,10 @@
 // Deadlines: every dated project on a timeline from today, its milestones,
 // and what it asks per day. Weekly projects have no date: one line below.
+// Under it, the pace up to each date, with periods to try (pace.js).
 import { h, clear } from '/kit/js/dom.js';
 import { app } from './app.js';
-import { hours, dateLabel, daysLeft, daysShort, shortDate, daysBetween, parseDay, monthName, plural } from './util.js';
+import { paceSection } from './pace.js';
+import { hours, dateLabel, daysLeft, daysShort, shortDate, daysBetween, parseDay, monthName, plural, aim } from './util.js';
 
 const ZOOMS = [
   { id: '6w', label: '6 weeks', days: 42 },
@@ -51,8 +53,11 @@ export function renderDeadlines(main) {
   const rows = dated.map((p) => {
     const d = daysBetween(s.today, p.date);
     const inside = d <= span;
-    const bar = h('span', { class: 'tl-bar' });
-    bar.style.width = pct(Math.max(0, d));
+    // The bar runs to what the project aims for: its target, or its date
+    // once the target is passed.
+    const a = aim(p, s.today);
+    const bar = h('span', { class: ['tl-bar', a.over && 'over'], title: a.day !== p.date ? `Target · ${dateLabel(a.day, s.today)}` : null });
+    bar.style.width = pct(Math.max(0, daysBetween(s.today, a.day)));
     const marks = [];
     for (const st of p.steps) {
       if (!st.milestone || st.done) continue;
@@ -71,7 +76,8 @@ export function renderDeadlines(main) {
       class: 'tl-row', href: `#projects/${p.id}`,
       onclick: (e) => { e.preventDefault(); app.go('projects', { project: p.id }); },
     },
-    h('span', { class: 'tl-name' }, p.name, h('span', { class: 'tl-sub' }, `${daysLeft(p.date, s.today)} · ${dateLabel(p.date, s.today)} · ≈ ${hours(p.left ?? 0)}`)),
+    h('span', { class: ['tl-name', a.over && 'over'] }, p.name, h('span', { class: 'tl-sub' },
+      h('span', { class: ['aim', a.over && 'over'] }, a.main), ` · ${a.over || a.day === p.date ? dateLabel(p.date, s.today) : a.quiet} · ≈ ${hours(p.left ?? 0)}`)),
     h('span', { class: 'tl-pace mono' }, `${(Math.round((p.demand || 0) * 10) / 10).toFixed(1)} h/d`),
     h('span', { class: 'tl-track' }, bar, marks, end),
     // A date past the window: short, in a column of its own after the chart.
@@ -97,5 +103,6 @@ export function renderDeadlines(main) {
       h('span', { class: 'spacer' }),
       h('span', { class: 'legend-item' }, h('span', { class: 'tl-date static' }), 'date'),
       h('span', { class: 'legend-item' }, h('span', { class: 'tl-milestone static' }), 'milestone'),
-      h('span', { class: 'legend-item' }, h('span', { class: 'tl-today static' }), 'today'))));
+      h('span', { class: 'legend-item' }, h('span', { class: 'tl-today static' }), 'today')),
+    paceSection()));
 }

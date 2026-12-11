@@ -65,6 +65,7 @@ type Project struct {
 	Weekly    float64 // hours a week, for a project without a date (0: none)
 	StepHours float64 // what a step is worth (steps are of comparable size)
 	Unsplit   float64 // hours not split yet, after the steps
+	Over      bool    // past its target: Date is its real date, and it ranks first
 	Steps     []Step
 }
 
@@ -87,16 +88,36 @@ type Result struct {
 	WeekDone   float64 `json:"week_done"`    // weekly: hours done this week
 	WeekLeft   float64 `json:"week_left"`    // weekly: hours left this week
 	DaysToDate int     `json:"days_to_date"` // dated: days before its date
+	Skip       float64 `json:"skip"`         // what it would ask tomorrow if nothing is done today
 }
 
 // Output is the engine's answer.
 type Output struct {
-	Projects map[int64]*Result `json:"projects"`
-	Ranked   []int64           `json:"ranked"`  // projects, most asked first
-	Dated    float64           `json:"dated"`   // h/day to keep every date
-	Weekly   float64           `json:"weekly"`  // h/day the weekly projects ask
-	Total    float64           `json:"total"`   // both
-	Through  string            `json:"through"` // the date that sets Dated
+	Projects  map[int64]*Result `json:"projects"`
+	Ranked    []int64           `json:"ranked"`     // projects, most asked first
+	Dated     float64           `json:"dated"`      // h/day to keep every date
+	Weekly    float64           `json:"weekly"`     // h/day the weekly projects ask
+	Total     float64           `json:"total"`      // both
+	Through   string            `json:"through"`    // the date that sets Dated
+	SkipTotal float64           `json:"skip_total"` // Total tomorrow if nothing is done today
+	Due       []Due             `json:"due"`        // the dated work, by the day it is due: the steps of the staircase
+}
+
+// Due is the work due on one day (each piece counted once, at the first
+// date that needs it), the projects it belongs to, and the dates that make
+// it due: a project's date or a milestone. Work another project waits for
+// is due with the date of the waiting one.
+type Due struct {
+	Day      string            `json:"day"`
+	Hours    float64           `json:"hours"`
+	Projects map[int64]float64 `json:"projects"` // hours of each project
+	Marks    []Mark            `json:"marks"`
+}
+
+// Mark is a date that falls on a step of the staircase.
+type Mark struct {
+	Project int64  `json:"project"`
+	Kind    string `json:"kind"` // date, milestone
 }
 
 const eps = 1e-9
@@ -111,6 +132,7 @@ type node struct {
 	lf    float64 // latest finish, in days since 1970 (fractional)
 	cause int64   // the step of another project that set lf
 	own   float64 // latest finish from the project's own dates only
+	ownBy string  // what sets own: "date" or "milestone"
 }
 
 type proj struct {
@@ -121,8 +143,48 @@ type proj struct {
 	lfEnd float64 // when the work not split yet must be done
 }
 
-// Compute works out the demand of every project.
+// Compute works out the demand of every project, and what each would ask
+// tomorrow if nothing is done today: the same hours over one day less. Two
+// projects that ask the same today do not weigh the same: 60 h over 60 days
+// barely moves (+0.02 h/day), 3 h over 3 days jumps (+0.5 h/day). The
+// ranking puts first the one a skipped day costs the most.
 func Compute(in Input) *Output {
+	out := compute(in)
+	next := compute(Input{Today: in.Today + 1, Projects: in.Projects})
+	for id, r := range out.Projects {
+		// A week that ends today starts again tomorrow: skipping costs
+		// nothing more than the hours lost.
+		r.Skip = math.Max(r.Demand, next.Projects[id].Demand)
+	}
+	out.SkipTotal = math.Max(out.Total, next.Total)
+	over := map[int64]bool{}
+	date := map[int64]Day{}
+	name := map[int64]string{}
+	for _, p := range in.Projects {
+		over[p.ID], date[p.ID], name[p.ID] = p.Over, dateOr(&p), p.Name
+	}
+	// Ranking: the projects past their target first, then what a skipped
+	// day would make them ask, then what they ask, the nearest date, the name.
+	slices.SortStableFunc(out.Ranked, func(a, b int64) int {
+		ra, rb := out.Projects[a], out.Projects[b]
+		if over[a] != over[b] {
+			if over[a] {
+				return -1
+			}
+			return 1
+		}
+		if math.Abs(ra.Skip-rb.Skip) > 1e-6 {
+			return cmp.Compare(rb.Skip, ra.Skip)
+		}
+		if math.Abs(ra.Demand-rb.Demand) > 1e-6 {
+			return cmp.Compare(rb.Demand, ra.Demand)
+		}
+		return cmp.Or(cmp.Compare(date[a], date[b]), cmp.Compare(name[a], name[b]))
+	})
+	return out
+}
+
+func compute(in Input) *Output {
 	today := float64(in.Today)
 	nodes := map[int64]*node{}
 	projs := map[int64]*proj{}
@@ -149,13 +211,13 @@ func Compute(in Input) *Output {
 	// Own latest finishes: the date, then the milestones (a milestone holds
 	// for its step and the ones before it).
 	for _, pr := range order {
-		cur := pr.lfEnd
+		cur, by := pr.lfEnd, "date"
 		for i := len(pr.open) - 1; i >= 0; i-- {
 			n := pr.open[i]
-			if m := n.step.Milestone; m != nil {
-				cur = math.Min(cur, float64(*m))
+			if m := n.step.Milestone; m != nil && float64(*m) < cur {
+				cur, by = float64(*m), "milestone"
 			}
-			n.own = cur
+			n.own, n.ownBy = cur, by
 		}
 	}
 
@@ -261,21 +323,12 @@ func Compute(in Input) *Output {
 		}
 	}
 
-	// Ranking: most asked first, then the nearest date, then the name.
+	// Ranked here in input order; Compute sorts it.
 	for _, pr := range order {
 		out.Ranked = append(out.Ranked, pr.p.ID)
 	}
-	slices.SortStableFunc(out.Ranked, func(a, b int64) int {
-		ra, rb := out.Projects[a], out.Projects[b]
-		if c := cmp.Compare(rb.Demand, ra.Demand); math.Abs(ra.Demand-rb.Demand) > 1e-6 && c != 0 {
-			return c
-		}
-		pa, pb := projs[a].p, projs[b].p
-		da, db := dateOr(pa), dateOr(pb)
-		return cmp.Or(cmp.Compare(da, db), cmp.Compare(pa.Name, pb.Name))
-	})
 
-	out.Dated, out.Through = totalDated(order, nodes, today)
+	out.Dated, out.Through, out.Due = totalDated(order, nodes, today)
 	for _, pr := range order {
 		if pr.p.Date == nil && pr.p.Weekly > 0 {
 			out.Weekly += pr.own
@@ -397,18 +450,23 @@ func chainTo(b *node, nodes map[int64]*node) []*node {
 
 // totalDated is what keeping every date asks for, each piece of work counted
 // once: for each date, the work due by it (with what it waits for) divided
-// by the days before it; the largest wins.
-func totalDated(order []*proj, nodes map[int64]*node, today float64) (float64, string) {
+// by the days before it; the largest wins. It also gives the work due on
+// each day, for the staircase of the Deadlines view.
+func totalDated(order []*proj, nodes map[int64]*node, today float64) (float64, string, []Due) {
 	type piece struct {
-		due   float64
-		hours float64
+		due     float64
+		hours   float64
+		project int64
+		mark    Mark
 	}
 	due := map[int64]float64{}
+	src := map[int64]Mark{}
 	var pieces []piece
 	for _, pr := range order {
 		for _, n := range pr.open {
 			if !math.IsInf(n.own, 1) {
 				due[n.step.ID] = n.own
+				src[n.step.ID] = Mark{Project: pr.p.ID, Kind: n.ownBy}
 			}
 		}
 	}
@@ -425,6 +483,7 @@ func totalDated(order []*proj, nodes map[int64]*node, today float64) (float64, s
 				for _, m := range chainTo(b, nodes) {
 					if cur, ok := due[m.step.ID]; !ok || d < cur-eps {
 						due[m.step.ID] = d
+						src[m.step.ID] = src[id]
 						changed = true
 					}
 				}
@@ -432,18 +491,33 @@ func totalDated(order []*proj, nodes map[int64]*node, today float64) (float64, s
 		}
 	}
 	for id, d := range due {
-		pieces = append(pieces, piece{d, nodes[id].hours})
+		pieces = append(pieces, piece{d, nodes[id].hours, nodes[id].p.ID, src[id]})
 	}
 	for _, pr := range order {
 		if pr.p.Date != nil && pr.p.Unsplit > 0 {
-			pieces = append(pieces, piece{float64(*pr.p.Date), pr.p.Unsplit})
+			pieces = append(pieces, piece{float64(*pr.p.Date), pr.p.Unsplit, pr.p.ID, Mark{Project: pr.p.ID, Kind: "date"}})
 		}
 	}
-	slices.SortFunc(pieces, func(a, b piece) int { return cmp.Compare(a.due, b.due) })
+	// By day, then a stable order of the marks (the map above is not ordered).
+	slices.SortFunc(pieces, func(a, b piece) int {
+		return cmp.Or(cmp.Compare(a.due, b.due), cmp.Compare(a.mark.Kind, b.mark.Kind), cmp.Compare(a.mark.Project, b.mark.Project))
+	})
 	best, work := 0.0, 0.0
 	through := ""
+	var byDay []Due
 	for i, pc := range pieces {
 		work += pc.hours
+		// What is due today or before is due today.
+		day := Day(int(math.Max(pc.due, today))).String()
+		if len(byDay) == 0 || byDay[len(byDay)-1].Day != day {
+			byDay = append(byDay, Due{Day: day, Projects: map[int64]float64{}})
+		}
+		last := &byDay[len(byDay)-1]
+		last.Hours += pc.hours
+		last.Projects[pc.project] += pc.hours
+		if !slices.Contains(last.Marks, pc.mark) {
+			last.Marks = append(last.Marks, pc.mark)
+		}
 		if i+1 < len(pieces) && pieces[i+1].due == pc.due {
 			continue
 		}
@@ -452,5 +526,5 @@ func totalDated(order []*proj, nodes map[int64]*node, today float64) (float64, s
 			through = Day(int(pc.due)).String()
 		}
 	}
-	return best, through
+	return best, through, byDay
 }

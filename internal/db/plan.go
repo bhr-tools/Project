@@ -54,7 +54,8 @@ type Recurrence struct {
 	PerWeek  int      `json:"per_week"`
 	Days     []int    `json:"days"`
 	Position int      `json:"position"`
-	Done     []string `json:"done"` // the days it was done, this week and before
+	Minutes  int      `json:"minutes"` // its time: 0, 30 or 60
+	Done     []string `json:"done"`    // the days it was done, this week and before
 }
 
 // Plan is everything at once.
@@ -63,6 +64,17 @@ type Plan struct {
 	Measures    []Measure    `json:"measures"`
 	Recurrences []Recurrence `json:"recurrences"`
 	Calibration string       `json:"calibration"`
+	Removed     []Removed    `json:"removed"` // steps deleted in the app, not yet seen by /project
+}
+
+// Removed is a step Ben deleted in the app (kind deleted) or that went with
+// a Reset (kind reset).
+type Removed struct {
+	ProjectID int64  `json:"project_id"`
+	Title     string `json:"title"`
+	Note      string `json:"note,omitempty"`
+	Day       string `json:"day"`
+	Kind      string `json:"kind"`
 }
 
 // Plan reads everything. Completions are kept from since on.
@@ -79,9 +91,29 @@ func (s *Store) Plan(since string) (*Plan, error) {
 		if p.Recurrences, err = readRecurrences(tx, since); err != nil {
 			return err
 		}
+		if p.Removed, err = readRemoved(tx); err != nil {
+			return err
+		}
 		return tx.QueryRow(`SELECT coalesce((SELECT value FROM settings WHERE key = ?), '')`, CalibrationKey).Scan(&p.Calibration)
 	})
 	return p, err
+}
+
+func readRemoved(q querier) ([]Removed, error) {
+	rows, err := q.Query(`SELECT project_id, title, note, day, kind FROM removed_steps WHERE reviewed = 0 ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []Removed{}
+	for rows.Next() {
+		var r Removed
+		if err := rows.Scan(&r.ProjectID, &r.Title, &r.Note, &r.Day, &r.Kind); err != nil {
+			return nil, err
+		}
+		list = append(list, r)
+	}
+	return list, rows.Err()
 }
 
 func readProjects(q querier) ([]Project, error) {
@@ -163,7 +195,7 @@ func readMeasures(q querier) ([]Measure, error) {
 }
 
 func readRecurrences(q querier, since string) ([]Recurrence, error) {
-	rows, err := q.Query(`SELECT id, title, per_week, days, position FROM recurrences ORDER BY position, id`)
+	rows, err := q.Query(`SELECT id, title, per_week, days, position, minutes FROM recurrences ORDER BY position, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +203,7 @@ func readRecurrences(q querier, since string) ([]Recurrence, error) {
 	for rows.Next() {
 		var r Recurrence
 		var days string
-		if err := rows.Scan(&r.ID, &r.Title, &r.PerWeek, &days, &r.Position); err != nil {
+		if err := rows.Scan(&r.ID, &r.Title, &r.PerWeek, &days, &r.Position, &r.Minutes); err != nil {
 			rows.Close()
 			return nil, err
 		}

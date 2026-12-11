@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"math"
+	"strings"
 )
 
 // Every change goes through an editor on a transaction, so that the API and
@@ -491,6 +492,33 @@ func (e *editor) addMeasure(projectID int64, since string, hours float64, steps 
 		return invalid("A measure cannot be negative")
 	}
 	_, err := e.q.Exec(`INSERT INTO measures (project_id, at, since, hours, steps) VALUES (?, ?, ?, ?, ?)`, projectID, e.stamp, since, hours, steps)
+	return err
+}
+
+// NotebookMax bounds Claude's notebook: it is condensed, never a log.
+const NotebookMax = 20000
+
+// setNotebook replaces Claude's notebook (the calibration text) with a new
+// version: /project rewrites it whole at every pass. Its lines are kept.
+func (e *editor) setNotebook(text string) error {
+	lines := strings.Split(strings.ReplaceAll(text, "\r", ""), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " \t")
+	}
+	text = strings.TrimSpace(strings.Join(lines, "\n"))
+	if text == "" {
+		return invalid("An empty notebook")
+	}
+	if len(text) > NotebookMax {
+		return invalid("The notebook is %d characters long: %d at most, condense it", len(text), NotebookMax)
+	}
+	_, err := e.q.Exec(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, CalibrationKey, text+"\n")
+	return err
+}
+
+// reviewed marks the steps deleted in a project as seen by /project.
+func (e *editor) reviewed(projectID int64) error {
+	_, err := e.q.Exec(`UPDATE removed_steps SET reviewed = 1 WHERE project_id = ?`, projectID)
 	return err
 }
 

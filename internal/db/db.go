@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -94,6 +95,22 @@ UPDATE projects SET color = CASE (SELECT count(*) FROM projects q WHERE q.id < p
 	WHEN 5 THEN '#c4a7e7' WHEN 6 THEN '#ea9a97' WHEN 7 THEN '#56949f' WHEN 8 THEN '#b4637a' ELSE '#ea9d34' END;`,
 	// What waits for a step is looked up by waits_for (the primary key starts with step_id).
 	`CREATE INDEX links_waits_for ON links(waits_for);`,
+	// A habit's time: 0, 30 or 60 minutes (longer is a weekly project).
+	`ALTER TABLE recurrences ADD COLUMN minutes INTEGER NOT NULL DEFAULT 0;`,
+	// The steps Ben deleted in the app (one by one, or all at once with
+	// Reset), kept for /project: it asks why when one mattered, and learns
+	// which steps count. reviewed: a /project of that project has seen it.
+	`CREATE TABLE removed_steps (
+	id INTEGER PRIMARY KEY,
+	project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+	step_id INTEGER NOT NULL,
+	title TEXT NOT NULL,
+	note TEXT NOT NULL DEFAULT '',
+	day TEXT NOT NULL,
+	kind TEXT NOT NULL,                 -- deleted, reset
+	reviewed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX removed_steps_project ON removed_steps(project_id);`,
 }
 
 // nextColor is the palette colour after the one of the last project created.
@@ -155,6 +172,34 @@ func (s *Store) Setting(key string) (string, error) {
 func (s *Store) SetSetting(key, value string) error {
 	_, err := s.db.Exec(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
 	return err
+}
+
+// TargetDaysKey holds how many days before its date a project aims to be
+// done (5 when unset).
+const TargetDaysKey = "target_days"
+
+// DefaultTargetDays is the target when none is set.
+const DefaultTargetDays = 5
+
+// TargetDays is how many days before its date a project aims to be done.
+func (s *Store) TargetDays() (int, error) {
+	v, err := s.Setting(TargetDaysKey)
+	if err != nil || v == "" {
+		return DefaultTargetDays, err
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return DefaultTargetDays, nil
+	}
+	return n, nil
+}
+
+// SetTargetDays sets it, from 0 (aim for the date itself) to 60.
+func (s *Store) SetTargetDays(n int) error {
+	if n < 0 || n > 60 {
+		return invalid("The target is 0 to 60 days before the date")
+	}
+	return s.SetSetting(TargetDaysKey, strconv.Itoa(n))
 }
 
 // CalibrationKey holds the calibration lines (free text, one per line).

@@ -81,12 +81,12 @@ type Op struct {
 	Since     string  `json:"since,omitempty"` // measure
 	Hours     float64 `json:"hours,omitempty"`
 	StepsDone int     `json:"steps_done,omitempty"`
-	Line      string  `json:"line,omitempty"` // calibration, close
+	Line      string  `json:"line,omitempty"` // calibration, close; notebook: the whole text
 }
 
 // OpKinds are the operations a proposal may hold.
 var OpKinds = []string{"add_project", "update_project", "set_left", "add_steps", "update_step", "remove_step", "move_step",
-	"link", "unlink", "measure", "calibration", "close"}
+	"link", "unlink", "measure", "calibration", "close", "done_step", "notebook"}
 
 // Proposal as stored.
 type Proposal struct {
@@ -348,7 +348,7 @@ func (s *Store) UndoApply(id int64) error {
 		if err := json.Unmarshal([]byte(before), &snap); err != nil {
 			return err
 		}
-		for _, t := range []string{"links", "measures", "steps", "projects"} {
+		for _, t := range []string{"removed_steps", "links", "measures", "steps", "projects"} {
 			if _, err := tx.Exec(`DELETE FROM ` + t); err != nil {
 				return err
 			}
@@ -359,7 +359,7 @@ func (s *Store) UndoApply(id int64) error {
 		for _, t := range []struct {
 			name string
 			rows []map[string]any
-		}{{"projects", snap.Projects}, {"steps", snap.Steps}, {"links", snap.Links}, {"measures", snap.Measures}, {"settings", snap.Settings}} {
+		}{{"projects", snap.Projects}, {"steps", snap.Steps}, {"links", snap.Links}, {"measures", snap.Measures}, {"settings", snap.Settings}, {"removed_steps", snap.Removed}} {
 			if err := restore(tx, t.name, t.rows); err != nil {
 				return err
 			}
@@ -382,7 +382,10 @@ func fullSnapshot(q querier) (snap Snapshot, err error) {
 	if snap.Measures, err = dump(q, `SELECT * FROM measures`); err != nil {
 		return
 	}
-	snap.Settings, err = dump(q, `SELECT * FROM settings WHERE key = ?`, CalibrationKey)
+	if snap.Settings, err = dump(q, `SELECT * FROM settings WHERE key = ?`, CalibrationKey); err != nil {
+		return
+	}
+	snap.Removed, err = dump(q, `SELECT * FROM removed_steps`)
 	return
 }
 
@@ -488,6 +491,9 @@ func (e *editor) apply(ops []Op, chosen []int) error {
 			if err := e.setLeft(id, op.Left, op.Unsplit); err != nil {
 				return wrap(i, err)
 			}
+			if err := e.reviewed(id); err != nil {
+				return err
+			}
 		case "add_steps":
 			pid, err := project(i, op.Project)
 			if err != nil {
@@ -558,6 +564,19 @@ func (e *editor) apply(ops []Op, chosen []int) error {
 			if err := e.deleteStep(id); err != nil {
 				return wrap(i, err)
 			}
+		case "done_step":
+			yes := true
+			id, err := step(i, op.Step)
+			if err != nil {
+				return err
+			}
+			if err := e.updateStep(id, StepInput{Done: &yes}); err != nil {
+				return wrap(i, err)
+			}
+		case "notebook":
+			if err := e.setNotebook(op.Line); err != nil {
+				return wrap(i, err)
+			}
 		case "move_step":
 			id, err := step(i, op.Step)
 			if err != nil {
@@ -614,6 +633,9 @@ func (e *editor) apply(ops []Op, chosen []int) error {
 			}
 			if err := e.addMeasure(id, op.Since, op.Hours, op.StepsDone); err != nil {
 				return wrap(i, err)
+			}
+			if err := e.reviewed(id); err != nil {
+				return err
 			}
 		case "calibration":
 			if clean(op.Line) == "" {

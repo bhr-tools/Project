@@ -92,6 +92,8 @@ func (a *API) Handler() http.Handler {
 	page("POST /api/proposals/{id}/dismiss", a.dismissProposal)
 	page("POST /api/proposals/{id}/undo", a.undoProposal)
 
+	page("PATCH /api/settings", a.saveSettings)
+
 	page("GET /api/tokens", a.listTokens)
 	page("POST /api/tokens", a.createToken)
 	page("DELETE /api/tokens/{id}", a.deleteToken)
@@ -250,6 +252,20 @@ func (a *API) unlink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.done(w, r, a.store.Unlink(in.Step, in.WaitsFor), nil)
+}
+
+func (a *API) saveSettings(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		TargetDays *int `json:"target_days"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	var err error
+	if in.TargetDays != nil {
+		err = a.store.SetTargetDays(*in.TargetDays)
+	}
+	a.done(w, r, err, nil)
 }
 
 func (a *API) restore(w http.ResponseWriter, r *http.Request) {

@@ -18,7 +18,8 @@ async function call(method, path, body) {
   } catch {
     throw new ApiError(method === 'GET' ? 'Cannot reach the server. Check your connection.' : 'This needs the connection: you are offline, nothing was changed.', 0);
   }
-  isOfflineCopy(res); // shows or hides the offline pill (kit connection.js)
+  const copy = isOfflineCopy(res); // shows or hides the offline pill (kit connection.js)
+  if (method === 'GET') api.offline = copy;
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (res.status === 401) onUnauthorized();
   if (!res.ok) throw new ApiError(data?.error || `Error ${res.status}`, res.status, data);
@@ -26,6 +27,7 @@ async function call(method, path, body) {
 }
 
 export const api = {
+  offline: false, // the last state read is the device's copy (read only)
   state: () => call('GET', '/api/state'),
   addProject: (body) => call('POST', '/api/projects', body),
   updateProject: (id, body) => call('PATCH', `/api/projects/${id}`, body),
@@ -47,6 +49,7 @@ export const api = {
   applyProposal: (id, chosen) => call('POST', `/api/proposals/${id}/apply`, { chosen }),
   dismissProposal: (id) => call('POST', `/api/proposals/${id}/dismiss`, {}),
   undoProposal: (id) => call('POST', `/api/proposals/${id}/undo`, {}),
+  saveSettings: (body) => call('PATCH', '/api/settings', body),
   tokens: () => call('GET', '/api/tokens'),
   createToken: (name) => call('POST', '/api/tokens', { name }),
   deleteToken: (id) => call('DELETE', `/api/tokens/${id}`),

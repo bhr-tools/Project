@@ -55,6 +55,7 @@ type Snapshot struct {
 	Recurrences []map[string]any `json:"recurrences,omitempty"`
 	Completions []map[string]any `json:"completions,omitempty"`
 	Settings    []map[string]any `json:"settings,omitempty"`
+	Removed     []map[string]any `json:"removed,omitempty"` // removed_steps
 }
 
 func dump(q querier, query string, args ...any) ([]map[string]any, error) {
@@ -88,13 +89,14 @@ func dump(q querier, query string, args ...any) ([]map[string]any, error) {
 
 // The columns a snapshot may put back, per table.
 var snapshotColumns = map[string][]string{
-	"projects":    {"id", "name", "date", "weekly", "step_hours", "unsplit", "first_estimate", "focus", "note", "created", "closing", "single"},
-	"steps":       {"id", "project_id", "title", "position", "milestone", "done", "note"},
-	"links":       {"step_id", "waits_for"},
-	"measures":    {"id", "project_id", "at", "since", "hours", "steps"},
-	"recurrences": {"id", "title", "per_week", "days", "position"},
-	"completions": {"recurrence_id", "day"},
-	"settings":    {"key", "value"},
+	"projects":      {"id", "name", "date", "weekly", "step_hours", "unsplit", "first_estimate", "focus", "note", "created", "closing", "single"},
+	"steps":         {"id", "project_id", "title", "position", "milestone", "done", "note"},
+	"links":         {"step_id", "waits_for"},
+	"measures":      {"id", "project_id", "at", "since", "hours", "steps"},
+	"recurrences":   {"id", "title", "per_week", "days", "position", "minutes"},
+	"completions":   {"recurrence_id", "day"},
+	"settings":      {"key", "value"},
+	"removed_steps": {"id", "project_id", "step_id", "title", "note", "day", "kind", "reviewed"},
 }
 
 func restore(q querier, table string, rows []map[string]any) error {
@@ -124,9 +126,15 @@ func (s *Store) Restore(snap Snapshot) error {
 			rows []map[string]any
 		}{
 			{"projects", snap.Projects}, {"steps", snap.Steps}, {"links", snap.Links}, {"measures", snap.Measures},
-			{"recurrences", snap.Recurrences}, {"completions", snap.Completions},
+			{"recurrences", snap.Recurrences}, {"completions", snap.Completions}, {"removed_steps", snap.Removed},
 		} {
 			if err := restore(tx, t.name, t.rows); err != nil {
+				return err
+			}
+		}
+		// A step put back is no longer a deleted one.
+		for _, st := range snap.Steps {
+			if _, err := tx.Exec(`DELETE FROM removed_steps WHERE step_id = ?`, toInt(st["id"])); err != nil {
 				return err
 			}
 		}
@@ -173,6 +181,11 @@ func (s *Store) DeleteStep(id int64) (snap Snapshot, err error) {
 		if snap.Links, err = dump(e.q, `SELECT * FROM links WHERE step_id = ? OR waits_for = ?`, id, id); err != nil {
 			return err
 		}
+		// Kept for /project (an open step: a done one is already known).
+		if _, err := e.q.Exec(`INSERT INTO removed_steps (project_id, step_id, title, note, day, kind)
+			SELECT project_id, id, title, note, ?, 'deleted' FROM steps WHERE id = ? AND done IS NULL`, e.today, id); err != nil {
+			return err
+		}
 		return e.deleteStep(id)
 	})
 	return snap, err
@@ -210,7 +223,10 @@ func projectSnapshot(q querier, id int64) (snap Snapshot, err error) {
 		OR waits_for IN (SELECT id FROM steps WHERE project_id = ?)`, id, id); err != nil {
 		return
 	}
-	snap.Measures, err = dump(q, `SELECT * FROM measures WHERE project_id = ?`, id)
+	if snap.Measures, err = dump(q, `SELECT * FROM measures WHERE project_id = ?`, id); err != nil {
+		return
+	}
+	snap.Removed, err = dump(q, `SELECT * FROM removed_steps WHERE project_id = ?`, id)
 	return
 }
 
@@ -264,6 +280,10 @@ func (s *Store) Reset(id int64) (snap Snapshot, err error) {
 			OR waits_for IN (SELECT id FROM steps WHERE project_id = ? AND done IS NULL)`, id, id); err != nil {
 			return err
 		}
+		if _, err := e.q.Exec(`INSERT INTO removed_steps (project_id, step_id, title, note, day, kind)
+			SELECT project_id, id, title, note, ?, 'reset' FROM steps WHERE project_id = ? AND done IS NULL`, e.today, id); err != nil {
+			return err
+		}
 		if _, err := e.q.Exec(`DELETE FROM steps WHERE project_id = ? AND done IS NULL`, id); err != nil {
 			return err
 		}
@@ -289,6 +309,7 @@ type RecurrenceInput struct {
 	Title   *string `json:"title"`
 	PerWeek *int    `json:"per_week"`
 	Days    *[]int  `json:"days"`
+	Minutes *int    `json:"minutes"` // 0, 30 or 60
 }
 
 // SaveRecurrence creates (id 0) or changes a recurrence.
@@ -336,6 +357,14 @@ func (s *Store) SaveRecurrence(id int64, in RecurrenceInput) (int64, error) {
 		}
 		if in.Days != nil {
 			if _, err := tx.Exec(`UPDATE recurrences SET days = ? WHERE id = ?`, formatDays(*in.Days), id); err != nil {
+				return err
+			}
+		}
+		if in.Minutes != nil {
+			if m := *in.Minutes; m != 0 && m != 30 && m != 60 {
+				return invalid("Time: none, 30 min or 1 h (longer: a weekly project)")
+			}
+			if _, err := tx.Exec(`UPDATE recurrences SET minutes = ? WHERE id = ?`, *in.Minutes, id); err != nil {
 				return err
 			}
 		}

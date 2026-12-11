@@ -66,7 +66,9 @@ func TestLegacyImport(t *testing.T) {
 	exec(`INSERT INTO tasks VALUES ('20', 3, '{"id":20,"project_id":2,"title":"TP4","weight":1,"order":0,"deadline":"2026-12-14"}')`)
 	exec(`INSERT INTO tasks VALUES ('30', 4, '{"id":30,"project_id":0,"title":"Passport","weight":0.5,"order":0}')`)
 	exec(`INSERT INTO recurrences VALUES ('5', 0, '{"id":5,"title":"Drill","per_week":7,"weight":0.5}')`)
-	exec(`INSERT INTO completions VALUES ('0', 0, '{"recurrence_id":5,"day":"2026-11-30","weight":0.5}')`)
+	// A completion of this week: the import keeps only those.
+	monday := time.Now().AddDate(0, 0, -((int(time.Now().Weekday()) + 6) % 7)).Format(time.DateOnly)
+	exec(`INSERT INTO completions VALUES ('0', 0, '{"recurrence_id":5,"day":"` + monday + `","weight":0.5}')`)
 	old.Close()
 
 	s, err := Open(path)
@@ -457,5 +459,41 @@ func TestLengthLimits(t *testing.T) {
 	}
 	if err := s.UpdateStep(step, StepInput{Note: ptr(strings.Repeat("x", maxNote))}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// done_step marks an open step done (kept, out of the plan); notebook
+// replaces Claude's notebook whole, lines kept; Undo puts both back.
+func TestDoneStepAndNotebook(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "project.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	p, _ := s.AddProject(ProjectInput{Name: ptr("P"), Date: ptr("2027-03-01"), Left: ptr(4.0)})
+	st, _ := s.AddStep(p, 0, StepInput{Title: ptr("A")})
+	id, err := s.AddProposal("t", "", []Op{
+		{Op: "done_step", Step: &Ref{ID: st}},
+		{Op: "notebook", Line: "maths: chapter ≈ 1.5–2 h\nreports: section ≈ 0.5–1 h  "},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(id, []int{0, 1}); err != nil {
+		t.Fatal(err)
+	}
+	plan, _ := s.Plan("2026-01-01")
+	if plan.Projects[0].Steps[0].Done == "" {
+		t.Fatal("step not done")
+	}
+	if plan.Calibration != "maths: chapter ≈ 1.5–2 h\nreports: section ≈ 0.5–1 h\n" {
+		t.Fatalf("notebook %q", plan.Calibration)
+	}
+	if err := s.UndoApply(id); err != nil {
+		t.Fatal(err)
+	}
+	plan, _ = s.Plan("2026-01-01")
+	if plan.Projects[0].Steps[0].Done != "" || plan.Calibration != "" {
+		t.Fatalf("after undo: done %q notebook %q", plan.Projects[0].Steps[0].Done, plan.Calibration)
 	}
 }

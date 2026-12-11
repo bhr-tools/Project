@@ -1,5 +1,5 @@
 // Project: the page of the morning (Today), the projects and their steps,
-// the deadlines on a timeline, and the links between projects. The server
+// the deadlines on a timeline, the links between projects and a guide. The server
 // works everything out; this file holds the state, the routing, the keys
 // and the undo, and each view draws itself.
 import { h, clear, icon, registerIcons, isMobile } from '/kit/js/dom.js';
@@ -16,6 +16,8 @@ import { renderToday, todayKeys } from './today.js';
 import { renderProjects, projectKeys, foldSteps } from './projects.js';
 import { renderDeadlines, deadlineKeys } from './deadlines.js';
 import { renderLinks } from './links.js';
+import { renderGuide } from './guide.js';
+import { renderLate, blocked } from './late.js';
 import { openProposal, openSettings, openProjectDialog } from './dialogs.js';
 
 // Feather-style stroke icons, 16 px like the kit's.
@@ -32,6 +34,9 @@ registerIcons(icons16({
   arrowLeft: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
   arrowRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>',
   note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>',
   inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>',
 }));
 
@@ -40,6 +45,7 @@ const VIEWS = [
   { id: 'projects', label: 'Projects', icon: 'list' },
   { id: 'deadlines', label: 'Deadlines', icon: 'flag' },
   { id: 'links', label: 'Links', icon: 'link' },
+  { id: 'guide', label: 'Guide', icon: 'book' },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -51,6 +57,7 @@ export const app = {
   focusStep: null, // a step to show (followed from a link)
   undo: createUndo({ toast }),
   ui: {}, // per-view memory (open cards, zoom…)
+  get offline() { return api.offline; },
 
   project(id) {
     return this.state?.projects.find((p) => p.id === id) || this.state?.closing.find((p) => p.id === id) || null;
@@ -132,6 +139,16 @@ let bar = null;
 function render() {
   const s = app.state;
   if (!s) return;
+  // A date has passed: nothing else until it is moved or removed.
+  const late = blocked();
+  document.body.classList.toggle('late-gate', late);
+  if (late) {
+    clear($('tabs'));
+    $('phone-title').textContent = s.late.length === 1 ? 'A date has passed' : `${s.late.length} dates have passed`;
+    $('fab').hidden = true;
+    renderLate($('view'));
+    return;
+  }
   // Header: tabs (desktop), the alerts count, settings, lock.
   clear($('tabs'), VIEWS.map((v, i) => h('button', {
     type: 'button', class: ['tab', app.view === v.id && 'active'], title: `${v.label} (${displayKey(String(i + 1))})`,
@@ -141,17 +158,19 @@ function render() {
   document.body.dataset.view = app.view;
   if (app.view !== 'projects') foldSteps(); // the page is left: its steps fold
   const main = $('view');
-  const title = { today: 'Today', projects: 'Projects', deadlines: 'Deadlines', links: 'Links' }[app.view];
+  const title = { today: 'Today', projects: 'Projects', deadlines: 'Deadlines', links: 'Links', guide: 'Guide' }[app.view];
   $('phone-title').textContent = title;
   // Phones: the list of projects adds with the round + (the dialog chooses project or task).
   $('fab').hidden = app.view !== 'projects' || location.hash.includes('/');
   if (app.view === 'today') renderToday(main);
   else if (app.view === 'projects') renderProjects(main);
   else if (app.view === 'deadlines') renderDeadlines(main);
-  else renderLinks(main);
+  else if (app.view === 'links') renderLinks(main);
+  else renderGuide(main);
 }
 
 function keyTable() {
+  if (blocked()) return [{ keys: ['u'], label: 'Undo', group: 'General', run: () => app.undo.run() }];
   const views = VIEWS.map((v, i) => ({ keys: [String(i + 1)], label: v.label, group: 'Views', run: () => app.go(v.id) }));
   const general = [
     { keys: ['u'], label: 'Undo', group: 'General', run: () => app.undo.run() },

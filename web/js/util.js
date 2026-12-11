@@ -47,6 +47,32 @@ export function daysShort(s, today) {
   return d === 0 ? 'today' : d > 0 ? `${d} d` : `−${-d} d`;
 }
 
+/**
+ * What a dated project aims for. Before its target (some days before its
+ * date, a setting), the target leads and the date is said quietly; once the
+ * target is passed (over), the date itself, in red.
+ * main: "5 days to target" / "3 days left"; short: "5 d"; quiet: "date 15 Dec (10 d)".
+ */
+export function aim(p, today) {
+  if (!p.date) return null;
+  if (p.over || !p.target || p.target === p.date) {
+    return { over: !!p.over, day: p.date, main: daysLeft(p.date, today), short: daysShort(p.date, today), quiet: shortDate(p.date) };
+  }
+  const d = daysBetween(today, p.target);
+  return {
+    over: false, day: p.target,
+    main: d === 0 ? 'target today' : `${plural(d, 'day')} to target`,
+    short: daysShort(p.target, today),
+    quiet: `date ${shortDate(p.date)} (${daysShort(p.date, today)})`,
+  };
+}
+
+/** The aim as nodes: the main part (red when over), then the quiet one. */
+export function aimNodes(p, today) {
+  const a = aim(p, today);
+  return [h('span', { class: ['aim', a.over && 'over'] }, a.main), ' · ', h('span', { class: 'quiet' }, a.quiet)];
+}
+
 /** "28 Dec". */
 export function shortDate(s) {
   if (!s) return '';
@@ -73,15 +99,15 @@ export function plural(n, one, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** What a project is, in a few words: its date or rhythm and what is left. */
+/** What a project is, in a few words: its target and date, or its rhythm, and what is left. */
 export function projectMeta(p, today) {
   const parts = [];
-  if (p.date) parts.push(dateLabel(p.date, today), daysLeft(p.date, today));
+  if (p.date) parts.push(aimNodes(p, today));
   else if (p.weekly) parts.push(`Weekly · ${hours(p.weekly)} by Sunday`);
   else parts.push('No date');
   if (!p.weekly && p.left != null) parts.push(`≈ ${hours(p.left)} left`);
   if (p.open != null) parts.push(p.open ? `${plural(p.open, 'step')} planned` : 'no step left');
-  return parts.join(' · ');
+  return parts.flatMap((x, i) => (i ? [' · ', x] : [x]));
 }
 
 /** Copies text, with a fallback for pages served over plain http. */

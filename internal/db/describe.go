@@ -223,6 +223,14 @@ func describe(plan *Plan, ops []Op) []OpLine {
 		case "calibration":
 			l.Kind = "Calibration"
 			l.Text = op.Line
+		case "done_step":
+			l.Kind = "Done"
+			l.Project = stepOwner(op.Step)
+			l.Text = sname(op.Step, false)
+		case "notebook":
+			// For Claude only: not shown.
+			l.Kind = "Notebook"
+			l.Text = "Claude's notebook updated"
 		case "close":
 			l.Kind = "Close"
 			l.Project = pname(op.Project)

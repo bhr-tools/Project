@@ -30,13 +30,15 @@ Its **steps** come in order, each about one working session, with no hours on
 them; a step may have a **milestone** (a real date for it and the steps
 before it) and may **wait for** a step of another project. Only the next 5–10
 steps are planned; the rest is one rough figure, the work **not split yet**.
-The project has one figure of hours: **left ≈ N h**, for everything; each
-step checked takes its share off.
+The project has one figure of hours: **left ≈ N h**, for everything, set by
+/project (never by hand); each step checked takes its share off. Habits
+(Settings → Every week) may take 30 min or 1 h, added to the total.
 
 What a project asks, in hours a day:
 
 - dated: (hours left + the work of other projects it waits for) ÷ days before
-  its date; a milestone may ask more;
+  its target, some days before its date (a setting), or the date itself once
+  the target is passed; a milestone gets the same margin and may ask more;
 - weekly: what is left of its hours this week ÷ days before Sunday (a week
   missed is lost, not carried over);
 - a link passes the urgency upstream: the awaited step gets an inner date
@@ -44,7 +46,22 @@ What a project asks, in hours a day:
   its pace), and its project asks for its steps up to it ÷ days before that
   inner date. Inner dates are never shown, only their effect: "pulled up by".
 
-Today shows the three projects that ask the most, the others behind a click,
+Deadlines also draws the staircase of the dated work (hours due by each
+date) and the smoothest pace that keeps it, in periods whose h/day only goes
+down. A period can be tried at a pace of one's own (holidays at 2 h/day):
+the other days are worked out again around it. Each period is shown or
+hidden to compare (two that overlap are never shown together); they stay
+on the device and never change the plan. Each step of the staircase
+carries the marks of the dates that make it: a project's date (filled) or
+a milestone (hollow), in the project's colour.
+
+A date in the past means nothing: until each one (a project's date or an
+open step's milestone) is moved to a day ahead or removed, the app shows only
+the dates to settle.
+
+Today shows three projects, those a skipped day would cost the most (what
+each would ask tomorrow if nothing is done today: 3 h in 3 days jumps, 60 h
+in 60 days barely moves), the others behind a click,
 and the total: what keeping every date asks (each piece of work counted once).
 
 ## /project
@@ -55,14 +72,17 @@ knows, and sends a **proposal** (`POST /api/proposals`): operations checked at
 once on the current plan, then ticked and applied in the app (Today →
 Review), undoable.
 
-- `/project` alone closes the projects deleted in the app that had a Focus
-  name: their last Focus measure, then one calibration line (kind of work,
-  estimate, real hours), self-contained, so the Focus project can be renamed
-  or merged afterwards.
-- `/project <name>` replans a project: measures Focus since the last time
-  (frozen in the app), reviews the open steps, adds the next ones, links
-  across projects, and sets the hours left from the measured pace and the
-  calibration lines, which only /project writes (when it closes a project).
+- `/project` alone brings every project up to date: closings (last Focus
+  measure, one closing line), Focus measures, what was really done checked
+  against the steps checked, questions on the important steps deleted,
+  steps for the projects with none left.
+- `/project <name>` replans that project; `/project <request in plain
+  words>` does what it asks, on one project or several, in one proposal.
+- The hours are a trend, set only by /project. A checked step leaves the
+  views but is kept, and so is a step deleted in the app (until /project
+  has seen it): /project learns from them. Its notebook (how long each
+  kind of work takes, which steps matter) is rewritten at every pass, for
+  Claude only.
 
 A token: Settings → Access for /project; the dialog gives the command that
 writes `~/.config/project/{server,token}`. Focus is read with the Focus
@@ -70,6 +90,6 @@ command line's own token (`~/.config/focus`).
 
 ## Keys
 
-`1`–`4` views, `a` new project, `,` settings, `u` undo, `?` all keys. In a
+`1`–`5` views (5: the Guide, how the app works), `a` new project, `,` settings, `u` undo, `?` all keys. In a
 project: `j`/`k`, Space done, `e` edit, `w` waits for…, `a` add a step, `J`/`K` next/previous project, `d`
 delete, drag to reorder.

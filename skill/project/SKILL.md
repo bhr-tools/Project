@@ -1,6 +1,6 @@
 ---
 name: project
-description: Plan with Project (Ben's deadline app): split a project into its next steps, link steps across projects, re-estimate what is left from Focus measures, and close finished projects. Use when the user types /project (with or without a project name) or asks to replan, split or close a project of Project.
+description: Plan with Project (Ben's deadline app): bring all projects up to date, replan one or several projects from a plain request ("replanifie IDM", "TDL et PF sont liés", "je pars du 20 au 27"), link steps across projects, re-estimate what is left from Focus and Claude's notebook, and close finished projects. Use when the user types /project (alone, with a project name, or with a request in plain words) or asks to replan, split or close projects of Project.
 ---
 
 # /project
@@ -8,10 +8,20 @@ description: Plan with Project (Ben's deadline app): split a project into its ne
 Project (the web app) holds Ben's projects: each has a date (or hours a week),
 its next steps in order (of comparable size, no hours on them), and one rough
 figure, the hours left for the whole project. From that it ranks what to do
-each morning. This skill is the only planner: it reads the plan, works with
-everything this computer knows (course files, subjects, notes, the
-conversation), and sends a **proposal** that Ben ticks and applies in the app.
-It never changes the plan directly.
+each morning. A dated project aims for its `target`, `target_days` before its
+date (a setting of Ben's): its `demand` spreads what is left up to that day,
+and up to the date itself once `target_passed`. A milestone gets the same
+margin. A date in the past blocks the app until Ben moves or removes it:
+never propose one. This skill is the only planner: it reads the plan, works
+with everything this computer knows (course files, subjects, notes, repos,
+the conversation), and sends a **proposal** that Ben ticks and applies in the
+app. It never changes the plan directly.
+
+**What Ben wants from it** (2026-12-11): the app confirms his priorities and
+shows his deadlines ahead of time; his way of working must not depend on it.
+Hours are a **trend**, to rank and spread the work, never a precise promise.
+Ben never edits hours himself and does not read the estimates: keep them
+honest and simple, and explain a change in one short `why`.
 
 Helper: `python3 -I ~/.claude/skills/project/project.py`
 - `context` — the whole plan as JSON (ids included: use them in operations,
@@ -22,65 +32,122 @@ Helper: `python3 -I ~/.claude/skills/project/project.py`
 
 Write the proposal file in the session's scratchpad directory.
 
-## What to do
+## What Ben typed
 
-Always start with `context`.
+Always start with `context`. Then read what follows `/project`:
 
-### `/project` alone: only what is pending
+- **Nothing**: bring everything up to date (below, "All projects").
+- **A project's name**: replan that project ("One project").
+- **A request in plain words** (French, usually): do what it asks, on one
+  project or several, in **one** proposal. Examples: "replanifie IDM et le
+  projet PF, ils partagent la passe de typage" (both, with links); "je
+  pars du 20 au 27" (spread the work around it, move what falls in it);
+  "l'oral IDM est plus long que prévu" (hours left up, noted in the
+  notebook); "nouveau projet : stage, dossier pour le 15 janvier"
+  (`add_project`, split). If the request is unclear, ask one question first.
 
-1. For each project in `closing` (deleted in the app, waiting to be closed):
-   - If it has a `focus` name: `focus "<name>" <measure_since>`. If the name
-     gives 0 h or looks wrong (Ben may already have renamed it in Focus, e.g.
-     "IDM 2" merged into "IDM"), ask him which Focus name and period to read;
-     if he does not know, skip the measure.
-   - `measure` operation for that last period (hours, `steps_done` =
-     `steps_done_since`, `since` = `measure_since`).
-   - `close` operation with one self-contained calibration `line`: the kind of
-     work (not just the name), the period, the first estimate
-     (`first_estimate`), the real Focus hours (all `measures` plus this one),
-     the steps done, h per step. Example: `IDM 2 — mini-project of
-     model-driven engineering (metamodel, transformations, report),
-     Nov–Dec 2026: estimated 40 h, real 26 h, 18 steps (≈ 1.4 h/step)`.
-2. Nothing else: no split, no other change. Projects marked `single` are
-   single tasks (one step, gone the day after it is done): never split them. If nothing is pending, say so and
-   name the projects whose `steps` are empty (they need `/project <name>`).
+Closings pending (`closing`) are always done, whatever Ben typed.
 
-### `/project <name>`: replan that project
+## For each project touched
 
-1. Closings pending: do them in the same proposal (as above).
-2. **Measure** (if the project has a `focus` name and steps were done since
-   `measure_since`): `focus` since `measure_since`, then a `measure`
-   operation. Pace = hours ÷ steps done.
-3. **Look at the work**: read what defines it on this computer (subject,
-   course files, notes, the repo, past exams…). Ask Ben only what cannot be
-   found. Read `calibration` (one line per kind of work) and the measured pace.
-4. **Steps**: keep the open steps that still make sense (rename, reorder,
-   remove with a `why` otherwise), then add the **next 5–10 steps**, in order,
-   each about one working session (≈ 1–2 h), named by what is done ("Write
-   the Ecore metamodel"), not by an activity ("Work on IDM"). Plan only the
-   beginning: the rest stays one rough figure.
-   Every new step carries a `note` (shown under it in the app): what it
-   covers, where the material is (file, section, exercise numbers), and when
-   it is done ("Fait quand …"), plus a short `why` when its place or its
-   existence is not obvious. Ben ticks each step on its own in the app, so
-   each must make sense alone.
-5. **Links**: within a project the order already chains the steps. Only when
-   a step truly needs a step of **another** project, add it to `waits_for`
-   (search the other projects' steps in the context). Never a link inside a
-   project.
-6. **Milestones**: only a real date for a step (a hand-in, a session), never
-   an invented one. Never move the project's date unless Ben asks.
-7. **Hours left**: always end with `set_left`: `left` = the whole project
-   (the steps + what is not split yet), `unsplit` = the part not split yet.
-   Base it on the measured pace and the calibration lines, not on a
-   generous first guess: Ben is fast, and an estimate too high only makes
-   the project look more urgent than it is.
-8. Send, then tell Ben in two or three lines what the proposal does and that
-   it waits in Project (Today → Review). Name projects and steps, never ids
-   or operation numbers.
+1. **What was really done.** Compare the steps checked since the last
+   measure (`done_steps`) and the open steps with what this computer
+   shows: files written, repo commits, hand-ins, notes, Focus hours. The
+   less you can check elsewhere, the more Ben's checks count.
+   - An open step clearly done: `done_step` (`why` = what shows it). Never
+     ask Ben to tick it in the app.
+   - A checked step that looks undone (no file, no commit, no hour): ask Ben
+     before sending; never uncheck it silently.
+   Checked steps stay in the app's memory: never remove them.
+2. **Steps Ben deleted** (`removed_steps`, until a `/project` of that
+   project has seen them). `kind: reset` = he wanted a new plan: no
+   question. A deleted step that looks important (a hand-in, a lab, exam
+   preparation, a step others wait for): ask Ben why, in one short
+   question for all of them, before sending. His answer goes in the
+   notebook (what he skips, what matters to him).
+3. **Measure** (if the project has a `focus` name): `focus` since
+   `measure_since`, then a `measure` operation. `steps_done` =
+   `steps_done_since` **plus** the `done_step` operations of this
+   proposal. If the last measure was taken on the `measure_since` day, its
+   hours already cover part of that day: subtract them (compare its `at`
+   with the `days` of `focus`). A project without a Focus name has no
+   measure: the app reminds Ben to link it.
+4. **Look at the work** when you replan: read what defines it on this
+   computer (subject, course files, notes, the repo, past exams). Ask Ben
+   only what cannot be found.
+5. **Steps**: keep the open steps that still make sense (rename, reorder,
+   `remove_step` with a `why` when one is no longer needed), then add the
+   **next 5–10 steps**, in order, each about one working session
+   (≈ 1–2 h), named by what is done ("Write the Ecore metamodel"), not by
+   an activity ("Work on IDM"). Plan only the beginning: the rest stays one
+   rough figure. Every new step carries a `note`: what it covers, where the
+   material is (file, section, exercise numbers), and when it is done
+   ("Fait quand …"), plus a short `why` when its place or existence is not
+   obvious. Ben checks each step on its own, so each must make sense alone.
+   Projects marked `single` are single tasks: never split them.
+6. **Links**: within a project the order already chains the steps. Only when
+   a step truly needs a step of **another** project, add it to `waits_for`.
+   Never a link inside a project. When Ben says projects are related, look
+   for these links first.
+7. **Milestones**: only a real date for a step (a hand-in, a session: the
+   day itself, the app adds the margin), never an invented one. Never move
+   the project's date unless Ben asks.
+8. **Hours left**: end with `set_left` (`left` = the whole project, the
+   steps + what is not split yet; `unsplit` = the part not split yet). Base
+   it on the notebook and the measures, not on a generous first guess: Ben
+   is fast, and an estimate too high only makes the project look more
+   urgent. `set_left` (or `measure`) also marks the deleted steps as seen:
+   send one, even unchanged, for each project whose `removed_steps` you
+   looked at.
 
-Step titles in the language Ben uses for that project (French for his
-courses); the `why` of each operation short, in the same language.
+## All projects (`/project` alone)
+
+Closings, then for **every** open project except single tasks: steps 1–3,
+and 8 when the measure or the notebook moves the trend by about 20 % or
+more (or to mark deleted steps as seen). Add steps (5) only to the projects
+with no open step left; name the ones with one or two steps left in your
+message, for a `/project <name>` later. Then the notebook.
+
+## Claude's notebook
+
+`notebook` in the context: your own memory across passes, for you only (Ben
+does not read it). **Rewrite it whole at the end of every pass** with a
+`notebook` operation (`line` = the full new text). Condensed, never a log:
+60 lines at most, in English or French.
+
+- **By kind of work**, which you infer yourself from the steps' titles and
+  notes (Ben runs `/project` at any time and never sorts anything): e.g.
+  "exam revision, maths: one chapter (course + exercises) ≈ 1.5–2 h, one
+  past exam ≈ 2.5 h with its correction — 3 projects, last 12/2026". A
+  Focus measure mixes kinds: share it out as best you can and keep ranges.
+- **What matters to Ben**: steps he deletes or skips, and why when he said
+  so; steps that proved necessary.
+- **Corrections he gave** ("l'oral était plus long").
+- Projects closed: one line each (kind of work, estimate, real Focus hours,
+  steps), folded into the kinds above once they agree.
+
+On the first pass, start it from the old calibration lines if the notebook
+holds some.
+
+## Closing a project
+
+For each project in `closing` (deleted in the app, waiting to be closed):
+- If it has a `focus` name: `focus "<name>" <measure_since>`. If the name
+  gives 0 h or looks wrong (Ben may have renamed it in Focus), ask him which
+  Focus name and period to read; if he does not know, skip the measure.
+- `measure` operation for that last period (hours, `steps_done` =
+  `steps_done_since`, `since` = `measure_since`).
+- `close` operation with one self-contained `line`: the kind of work, the
+  period, the first estimate (`first_estimate`), the real Focus hours (all
+  `measures` plus this one), the steps done, h per step. Fold it into the
+  notebook too.
+
+## Send
+
+Then tell Ben in two or three lines what the proposal does and that it
+waits in Project (Today → Review). Name projects and steps, never ids or
+operation numbers. Step titles in the language Ben uses for that project
+(French for his courses); each `why` short, in the same language.
 
 ## Proposal format
 
@@ -102,12 +169,13 @@ earlier operation of the same proposal gave to what it creates.
 | `set_left` | `project`, `left`, `unsplit` |
 | `add_steps` | `project`, `after` (a step; absent: at the end), `steps`: [{`ref`, `title`, `note`, `why`, `milestone`, `waits_for`: [steps]}] |
 | `update_step` | `step`, `title`, `milestone` ("" removes it) |
-| `remove_step` | `step` |
+| `done_step` | `step` (an open step found done) |
+| `remove_step` | `step` (no longer needed) |
 | `move_step` | `step`, `after` (absent: first) |
 | `link` / `unlink` | `step`, `waits_for` |
 | `measure` | `project`, `since`, `hours`, `steps_done` |
-| `calibration` | `line` (added to the calibration lines) |
-| `close` | `project`, `line` (calibration line), deletes the project |
+| `notebook` | `line` (the whole new notebook) |
+| `close` | `project`, `line` (closing line), deletes the project |
 
 Every operation takes an optional `why`, shown to Ben under it.
 

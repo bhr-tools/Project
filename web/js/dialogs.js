@@ -50,16 +50,15 @@ export function openProjectDialog(p, mode = 'project') {
   date.input.name = 'date';
   const weekly = h('input', { class: 'input', type: 'number', name: 'weekly', min: 0, max: 100, step: 0.5, value: p?.weekly || '' });
   const left = h('input', { class: 'input', type: 'number', name: 'left', min: 0, step: 0.5, value: p ? Math.round((p.left ?? 0) * 10) / 10 : '' });
-  const unsplit = h('input', { class: 'input', type: 'number', name: 'unsplit', min: 0, step: 0.5, value: p ? Math.round((p.unsplit ?? 0) * 10) / 10 : '' });
   const focus = h('input', { class: 'input', name: 'focus', value: p?.focus || '', maxLength: 120, autocomplete: 'off', placeholder: 'e.g. Deepwork' });
-  const note = h('textarea', { class: 'input', name: 'note', rows: 2, value: p?.note || '' });
 
   const nameField = field('Name', name);
   const kindField = h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Due'), kind);
   const dateRow = field('Date', date.el, 'The day it is due. Ready the day before.');
   const weeklyField = field('Hours a week', weekly, 'Asked again every Monday; a week missed is not carried over.');
-  const leftField = field('Hours left ≈', left, 'The whole project, a rough estimate.');
-  const hoursRow = h('div', { class: 'field-row' }, leftField, field('Of which not split yet', unsplit));
+  // Hours by hand only for a single task: a project's hours are /project's.
+  const leftField = field('Takes ≈ (hours)', left);
+  const hoursRow = leftField;
   const focusField = field('Name in Focus', focus, 'Optional: its hours are measured at each /project, then frozen here.');
   const type = p ? null : h('div', { class: 'segmented wide' }, [['project', 'Project'], ['task', 'Single task']].map(([k, label]) => h('button', {
     type: 'button', class: (k === 'task') === single ? 'active' : '',
@@ -68,13 +67,11 @@ export function openProjectDialog(p, mode = 'project') {
   const show = () => {
     const k = kind.querySelector('.active').dataset.kind;
     nameField.querySelector('.field-label').textContent = single ? 'Task' : 'Name';
-    leftField.querySelector('.field-label').textContent = single ? 'Takes ≈ (hours)' : 'Hours left ≈';
-    leftField.querySelector('.field-hint').hidden = single;
     kindField.hidden = single;
     dateRow.hidden = !single && k !== 'date';
     dateRow.querySelector('.field-hint').textContent = single ? 'Optional: the day it is due.' : 'The day it is due. Ready the day before.';
     weeklyField.hidden = single || k !== 'weekly';
-    hoursRow.lastChild.hidden = single;
+    hoursRow.hidden = !single;
     focusField.hidden = single;
     modal?.el.querySelector('.modal-title') && (modal.el.querySelector('.modal-title').textContent = title());
   };
@@ -88,8 +85,7 @@ export function openProjectDialog(p, mode = 'project') {
       const k = kind.querySelector('.active').dataset.kind;
       const body = { name: name.value };
       const l = num(left.value);
-      const u = num(unsplit.value);
-      if (Number.isNaN(l) || Number.isNaN(u)) { toast('Hours: a number', { type: 'error' }); return; }
+      if (Number.isNaN(l)) { toast('Hours: a number', { type: 'error' }); return; }
       if (single) {
         body.date = date.value;
         if (l != null) body.left = l;
@@ -102,19 +98,14 @@ export function openProjectDialog(p, mode = 'project') {
           body.date = '';
           body.weekly = k === 'weekly' ? num(weekly.value) || 0 : 0;
         }
-        if (l != null && (!p || Math.abs(l - (p.left ?? 0)) > 0.04)) body.left = l;
-        if (u != null && (!p || Math.abs(u - (p.unsplit ?? 0)) > 0.04)) body.unsplit = u;
-        if (body.unsplit != null && body.left == null && p) body.left = p.left;
         body.focus = focus.value;
       }
-      body.note = note.value;
       let undo = null;
       let id = p?.id;
       if (p) {
         // Undo puts back what it was: the date and the rhythm go together.
-        const was = { name: p.name, date: p.date || '', weekly: p.weekly || 0, focus: p.focus || '', note: p.note || '' };
+        const was = { name: p.name, date: p.date || '', weekly: p.weekly || 0, focus: p.focus || '' };
         if (body.left != null) was.left = p.left ?? 0;
-        if (body.unsplit != null) was.unsplit = p.unsplit ?? 0;
         const changed = Object.keys(body).some((k) => String(body[k] ?? '') !== String(was[k] ?? ''));
         if (changed) undo = { label: single ? 'Task edited' : 'Project edited', run: () => api.updateProject(p.id, was) };
       } else {
@@ -128,8 +119,7 @@ export function openProjectDialog(p, mode = 'project') {
     },
   },
   type ? h('div', { class: 'field' }, type) : null,
-  nameField, kindField, dateRow, weeklyField, hoursRow, focusField,
-  field('Note', note));
+  nameField, kindField, dateRow, weeklyField, hoursRow, focusField);
   modal = openModal({ title: title(), body: form, footer: actions(form, p ? 'Save' : 'Create', () => modal.close()) });
   show();
 }
@@ -156,7 +146,7 @@ export function openStepDialog(st) {
     },
   },
   field('Step', title),
-  field('Milestone', milestone.el, 'A real date: this step and the ones before it are due by then.'),
+  field('Milestone', milestone.el, 'A real date: this step and the ones before it are due by then, with the same margin as the project.'),
   field('Note', note));
   // Every button in the footer (D7): the other action on the left.
   modal = openModal({
@@ -296,13 +286,30 @@ export function openSettings() {
     let tokens = [];
     let tokensError = null;
     try { tokens = await api.tokens(); } catch (err) { tokensError = err.message; }
+    const days = h('input', {
+      class: 'input target-days', type: 'number', min: 0, max: 60, value: s.target_days, attrs: { 'aria-label': 'Days before the date' },
+      onchange: async () => {
+        const was = app.state.target_days;
+        const n = Math.round(Number(days.value));
+        if (!Number.isFinite(n) || n === was) { days.value = was; return; }
+        const res = await app.run(api.saveSettings({ target_days: n }), {
+          undo: { label: 'Target changed', run: () => api.saveSettings({ target_days: was }) },
+        });
+        if (!res) days.value = was;
+      },
+    });
     clear(body,
+      h('section', { class: 'section' },
+        h('h3', { class: 'section-title' }, 'Target'),
+        h('p', { class: 'muted small' }, 'Each dated project, and each milestone, aims to be done some days before its date: what it asks per day is worked out for that day. Once the target is passed, it aims for the date itself and shows in red. A date in the past must be moved or removed before going on.'),
+        h('label', { class: 'target-row' }, days, h('span', {}, 'days before the date'))),
       h('section', { class: 'section' },
         h('h3', { class: 'section-title' }, 'Every week'),
         h('p', { class: 'muted small' }, 'What to do on some days of every week: shown in Today, no hours counted.'),
         h('div', { class: 'group' }, s.recurrences.length ? s.recurrences.map((r) => h('div', { class: 'row' },
           h('span', { class: 'row-title' }, r.title),
-          h('span', { class: 'row-meta' }, r.days.length ? r.days.map((d) => weekdayNames[d]).join(' ') : r.per_week === 7 ? 'every day' : `${r.per_week}× a week`),
+          h('span', { class: 'row-meta' }, (r.days.length ? r.days.map((d) => weekdayNames[d]).join(' ') : r.per_week === 7 ? 'every day' : `${r.per_week}× a week`)
+            + (r.minutes ? ` · ${r.minutes === 60 ? '1 h' : `${r.minutes} min`}` : '')),
           h('button', { type: 'button', class: 'icon-button', title: 'Edit', onclick: () => recurrenceDialog(r, draw) }, icon('more')))) : h('p', { class: 'row muted' }, 'Nothing yet.')),
         h('button', { type: 'button', class: 'button', onclick: () => recurrenceDialog(null, draw) }, icon('plus'), 'Add')),
       h('section', { class: 'section' },
@@ -352,6 +359,15 @@ function recurrenceDialog(r, after) {
   const title = h('input', { class: 'input', value: r?.title || '', maxLength: 120, autocomplete: 'off' });
   const per = h('input', { class: 'input', type: 'number', min: 1, max: 7, value: r?.per_week || 7 });
   const days = new Set(r?.days || []);
+  // A time: none, 30 min or 1 h. Longer is a weekly project.
+  let minutes = r?.minutes || 0;
+  const timeButtons = h('div', { class: 'segmented wide' }, [[0, 'None'], [30, '30 min'], [60, '1 h']].map(([m, label]) => h('button', {
+    type: 'button', class: m === minutes ? 'active' : '', attrs: { 'aria-pressed': String(m === minutes) },
+    onclick: (e) => {
+      minutes = m;
+      for (const b of timeButtons.children) { b.classList.toggle('active', b === e.currentTarget); b.setAttribute('aria-pressed', String(b === e.currentTarget)); }
+    },
+  }, label)));
   const dayButtons = h('div', { class: 'segmented wide' }, weekdayNames.map((d, i) => h('button', {
     type: 'button', class: days.has(i) ? 'active' : '',
     onclick: (e) => { if (days.has(i)) days.delete(i); else days.add(i); e.currentTarget.classList.toggle('active'); },
@@ -363,9 +379,9 @@ function recurrenceDialog(r, after) {
       e.preventDefault();
       let id = r?.id;
       const undo = r
-        ? { label: 'Edited', run: () => api.saveRecurrence(r.id, { title: r.title, per_week: r.per_week, days: r.days }) }
+        ? { label: 'Edited', run: () => api.saveRecurrence(r.id, { title: r.title, per_week: r.per_week, days: r.days, minutes: r.minutes || 0 }) }
         : { label: 'Added', run: () => api.deleteRecurrence(id) };
-      const res = await app.run(api.saveRecurrence(r?.id, { title: title.value, per_week: Number(per.value) || 7, days: [...days].sort() }), {
+      const res = await app.run(api.saveRecurrence(r?.id, { title: title.value, per_week: Number(per.value) || 7, days: [...days].sort(), minutes }), {
         undo, done: (x) => { if (x?.id) id = x.id; },
       });
       if (res) { modal.close(); after(); }
@@ -373,7 +389,8 @@ function recurrenceDialog(r, after) {
   },
   field('What', title),
   field('Times a week', per, 'Shown each day until done that many times this week.'),
-  h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Only on'), dayButtons, h('span', { class: 'field-hint' }, 'None chosen: any day.')));
+  h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Only on'), dayButtons, h('span', { class: 'field-hint' }, 'None chosen: any day.')),
+  h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Time'), timeButtons, h('span', { class: 'field-hint' }, 'Counted in the hours a day of Today. Longer than 1 h: make it a weekly project.')));
   const remove = r ? h('button', {
       type: 'button', class: 'button danger',
       onclick: async () => {

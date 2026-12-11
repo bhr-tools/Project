@@ -6,7 +6,7 @@ import { openMenu, openContextMenu, confirmDialog, toast } from '/kit/js/overlay
 import { sortable } from '/kit/js/drag.js';
 import { app } from './app.js';
 import { api } from './api.js';
-import { hours, pace, dateLabel, shortDate, daysLeft, daysShort, plural, colorDot, commandButton, copyCommand } from './util.js';
+import { hours, pace, dateLabel, shortDate, daysLeft, aim, plural, colorDot, commandButton, copyCommand } from './util.js';
 import { openProjectDialog, openStepDialog, openWaitsFor } from './dialogs.js';
 
 const cursor = { step: 0 };
@@ -98,7 +98,7 @@ export function renderProjects(main) {
   if (p && !p.closing) {
     const list = main.querySelector('.steps');
     if (list) {
-      // Only the open steps move: the done ones are a list of their own after them.
+      // Only open steps are shown, so all of them move.
       sortable(list, {
         handle: isMobile() ? '.drag-handle' : null,
         label: (row) => row.querySelector('.step-title')?.textContent || '',
@@ -144,8 +144,8 @@ function sidebar(s) {
       list.map((p) => h('a', {
         class: ['list-item', p.id === app.projectId && 'active'], href: `#projects/${p.id}`,
         onclick: (e) => { e.preventDefault(); cursor.step = 0; app.go('projects', { project: p.id }); },
-      }, colorDot(p), h('span', { class: 'list-name' }, p.name),
-      h('span', { class: 'list-meta' }, p.date ? `${shortDate(p.date)} · ${daysShort(p.date, s.today)}` : p.weekly ? `${hours(p.weekly)}/wk` : ''))),
+      }, colorDot(p), h('span', { class: ['list-name', p.over && 'over'] }, p.name),
+      h('span', { class: 'list-meta' }, p.date ? listAim(p, s.today) : p.weekly ? `${hours(p.weekly)}/wk` : ''))),
     ]),
     s.closing.length ? [
       h('div', { class: 'list-label' }, 'Waiting to be closed'),
@@ -154,6 +154,12 @@ function sidebar(s) {
         onclick: (e) => { e.preventDefault(); app.go('projects', { project: p.id }); },
       }, h('span', { class: 'list-name' }, p.name))),
     ] : null);
+}
+
+/** The sidebar's short aim: "5 d · 15 Dec", the days in red once the target is passed. */
+function listAim(p, today) {
+  const a = aim(p, today);
+  return [h('span', { class: ['aim', a.over && 'over'] }, a.short), h('span', { class: 'quiet' }, ` · ${shortDate(p.date)}`)];
 }
 
 function projectPane(p) {
@@ -169,19 +175,29 @@ function projectPane(p) {
         }, 'Take it back')));
   }
   const openSteps = p.steps.filter((x) => !x.done);
-  const doneSteps = p.steps.filter((x) => x.done);
   cursor.step = Math.min(cursor.step, Math.max(0, openSteps.length - 1));
+  // A dated project: its target first, the date quietly; once the target is
+  // passed, the date in red.
+  const a = aim(p, s.today);
+  const dateFacts = !a ? null
+    : a.over ? [['Date', `${dateLabel(p.date, s.today)} · ${daysLeft(p.date, s.today)}`, 'over'], ['Target passed', dateLabel(p.target, s.today), 'quiet']]
+      : a.day !== p.date ? [['Target', `${dateLabel(p.target, s.today)} · ${a.main.replace(' to target', ' left')}`], ['Date', `${dateLabel(p.date, s.today)} · ${daysLeft(p.date, s.today)}`, 'quiet']]
+        : [['Date', `${dateLabel(p.date, s.today)} · ${daysLeft(p.date, s.today)}`]];
   const facts = [
-    p.date ? ['Date', `${dateLabel(p.date, s.today)} · ${daysLeft(p.date, s.today)}`] : p.weekly ? ['Weekly', `${hours(p.weekly)} by Sunday`] : ['Date', 'none'],
+    ...(dateFacts || [p.weekly ? ['Weekly', `${hours(p.weekly)} by Sunday`] : ['Date', 'none']]),
     ['Left', `≈ ${hours(p.left ?? 0)}`],
     ['Steps', `${openSteps.length} planned`],
     p.focus ? ['Focus', p.focus] : null,
   ].filter(Boolean);
+  // Not linked to Focus: a quiet reminder, a click opens Edit.
+  const noFocus = !p.focus && !p.single
+    ? h('button', { type: 'button', class: 'no-focus', title: 'Its hours cannot be measured: give it its Focus name', onclick: () => openProjectDialog(p) }, 'No Focus project')
+    : null;
 
   return h('div', { class: 'project' },
     h('div', { class: 'project-head' },
       colorDot(p),
-      h('h1', { class: 'project-name' }, p.name),
+      h('h1', { class: ['project-name', p.over && 'over'] }, p.name),
       h('span', { class: 'mono accent' }, pace(p.demand || 0)),
       h('span', { class: 'spacer' }),
       commandButton(updateCommand(p), 'Copy the command (c)'),
@@ -189,16 +205,14 @@ function projectPane(p) {
       h('button', {
         type: 'button', class: 'icon-button', title: 'More', attrs: { 'aria-label': 'More' },
         onclick: (e) => openMenu(e.currentTarget, [
-          { label: `Copy ${updateCommand(p)}`, hint: 'c', run: () => copyCommand(updateCommand(p)) },
           p.single ? null : { label: 'Reset the steps', run: () => resetProject(p) },
           'separator',
           { label: p.focus ? 'Delete (then closed by /project)' : 'Delete', danger: true, run: () => removeProject(p) },
         ].filter(Boolean)),
       }, icon('more'))),
-    h('div', { class: 'facts' }, facts.map(([k, v]) => h('span', {}, `${k} `, h('strong', {}, v)))),
+    h('div', { class: 'facts' }, facts.map(([k, v, cls]) => h('span', { class: cls }, `${k} `, h('strong', {}, v))), noFocus),
     p.pulled_by && app.step(p.pulled_by) ? h('div', { class: 'pulled' }, icon('link'),
       `Pulled up by ${app.step(p.pulled_by).project.name}: ${app.step(p.pulled_by).step.title}`) : null,
-    p.note ? h('p', { class: 'project-note' }, p.note) : null,
 
     h('section', { class: 'section' },
       h('h2', { class: 'section-title' }, 'Steps, in order'),
@@ -229,25 +243,7 @@ function projectPane(p) {
         class: 'input', id: 'new-step', name: 'title', placeholder: 'Add a step (after the last one)', autocomplete: 'off', maxLength: 300,
         value: draft.project === p.id ? draft.text : '',
         oninput: (e) => { draft.project = p.id; draft.text = e.target.value; },
-      })),
-      // Done since the last /project pass, which clears them: after what is
-      // left whatever their place, not draggable.
-      doneSteps.length ? h('ol', { class: 'group steps-done' }, doneSteps.map(doneRow)) : null),
-
-    measured(p));
-}
-
-/** A step done: one quiet line, the height of an open step, that can be unchecked. */
-function doneRow(st) {
-  return h('li', { class: 'step done', dataset: { key: String(st.id) } },
-    h('div', { class: 'step-line' },
-      isMobile() ? h('span', { class: 'drag-handle', attrs: { 'aria-hidden': 'true' } }, '⋮⋮') : null, // kept for the alignment, hidden
-      h('span', { class: 'step-num' }),
-      h('input', {
-        type: 'checkbox', class: 'check', checked: true, attrs: { 'aria-label': 'Not done' },
-        onchange: () => app.run(api.updateStep(st.id, { done: false }), { undo: { label: 'Step not done', run: () => api.updateStep(st.id, { done: true }) } }),
-      }),
-      h('span', { class: 'step-title' }, st.title)));
+      }))));
 }
 
 function stepRow(p, st, index) {
@@ -360,20 +356,4 @@ async function removeProject(p) {
       if (res.closing) toast('Run /project in Claude Code to close it');
     },
   });
-}
-
-function measured(p) {
-  if (!p.focus && !p.measure) return null;
-  let text;
-  if (p.measure) {
-    const m = p.measure;
-    const per = m.steps ? ` — ≈ ${hours(m.hours / m.steps)} per step` : '';
-    text = [`Last measure ${shortDate(m.at.slice(0, 10))}: ${hours(m.hours)} in Focus for ${plural(m.steps, 'step')}${per}.`,
-      h('br'), 'The next ', h('code', {}, `/project ${p.name}`), ' reads Focus again.'];
-  } else {
-    text = ['No measure yet: the next ', h('code', {}, `/project ${p.name}`), ` reads Focus (“${p.focus}”).`];
-  }
-  return h('section', { class: 'section' },
-    h('h2', { class: 'section-title' }, 'Measured'),
-    h('div', { class: 'measure' }, text));
 }

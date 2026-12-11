@@ -31,6 +31,8 @@ type ctxProject struct {
 	ID            int64        `json:"id"`
 	Name          string       `json:"name"`
 	Date          string       `json:"date,omitempty"`
+	Target        string       `json:"target,omitempty"`        // what its demand aims for: target_days before the date
+	TargetPassed  bool         `json:"target_passed,omitempty"` // then it aims for the date itself
 	Weekly        float64      `json:"weekly,omitempty"`
 	Focus         string       `json:"focus,omitempty"`
 	Note          string       `json:"note,omitempty"`
@@ -44,25 +46,36 @@ type ctxProject struct {
 	Single        bool         `json:"single,omitempty"` // a single task: never split
 	Steps         []ctxStep    `json:"steps"`
 	DoneCount     int          `json:"done_count"`
-	RecentDone    []string     `json:"recent_done,omitempty"`
-	Measures      []db.Measure `json:"measures,omitempty"`
-	MeasureSince  string       `json:"measure_since"`    // the next measure starts here
-	StepsSince    int          `json:"steps_done_since"` // steps done since then
+	DoneSteps     []ctxDone    `json:"done_steps,omitempty"`    // checked in the app since measure_since: to cross-check, never removed
+	Removed       []db.Removed `json:"removed_steps,omitempty"` // deleted in the app since the last /project of it
+
+	Measures     []db.Measure `json:"measures,omitempty"`
+	MeasureSince string       `json:"measure_since"`    // the next measure starts here
+	StepsSince   int          `json:"steps_done_since"` // steps done since then
+}
+
+// A step checked in the app.
+type ctxDone struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	Done  string `json:"done"`
 }
 
 type ctxRecurrence struct {
 	Title   string `json:"title"`
 	PerWeek int    `json:"per_week"`
 	Days    []int  `json:"days,omitempty"`
+	Minutes int    `json:"minutes,omitempty"`
 }
 
 type contextOut struct {
 	Today       string          `json:"today"`
+	TargetDays  int             `json:"target_days"`
 	Pace        float64         `json:"pace_h_per_day"`
 	Projects    []ctxProject    `json:"projects"`
 	Closing     []ctxProject    `json:"closing"`
 	Recurrences []ctxRecurrence `json:"recurrences"`
-	Calibration string          `json:"calibration"`
+	Notebook    string          `json:"notebook"` // Claude's notebook (for Claude only)
 	Proposals   []string        `json:"open_proposals"`
 	Ops         []string        `json:"operations"`
 }
@@ -92,10 +105,12 @@ func (a *API) context(w http.ResponseWriter, r *http.Request) {
 		return ctxLink{Step: id, Title: s.Title, Project: names[s.ProjectID], Done: s.Done != ""}
 	}
 	demand := map[int64]float64{}
+	aims := map[int64]viewProject{}
 	for _, p := range v.Projects {
 		if p.Result != nil {
 			demand[p.ID] = p.Demand
 		}
+		aims[p.ID] = p
 	}
 	measures := map[int64][]db.Measure{}
 	for _, m := range plan.Measures {
@@ -110,12 +125,12 @@ func (a *API) context(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	out := contextOut{Today: v.Today, Pace: v.Total, Projects: []ctxProject{}, Closing: []ctxProject{}, Recurrences: []ctxRecurrence{},
-		Calibration: plan.Calibration, Proposals: []string{}, Ops: db.OpKinds}
+	out := contextOut{Today: v.Today, TargetDays: v.TargetDays, Pace: v.Total, Projects: []ctxProject{}, Closing: []ctxProject{}, Recurrences: []ctxRecurrence{},
+		Notebook: plan.Calibration, Proposals: []string{}, Ops: db.OpKinds}
 	for _, p := range plan.Projects {
 		cp := ctxProject{ID: p.ID, Name: p.Name, Date: p.Date, Weekly: p.Weekly, Focus: p.Focus, Note: p.Note, Unsplit: p.Unsplit,
 			HoursPerStep: p.StepHours, Demand: demand[p.ID], FirstEstimate: p.FirstEstimate, Created: p.Created, Closing: p.Closing, Single: p.Single,
-			Steps: []ctxStep{}, Measures: measures[p.ID]}
+			Steps: []ctxStep{}, Measures: measures[p.ID], Target: aims[p.ID].Target, TargetPassed: aims[p.ID].Over}
 		cp.MeasureSince = p.Created[:min(10, len(p.Created))]
 		if ms := measures[p.ID]; len(ms) > 0 {
 			cp.MeasureSince = ms[len(ms)-1].At[:10]
@@ -127,7 +142,9 @@ func (a *API) context(w http.ResponseWriter, r *http.Request) {
 				if s.Done >= cp.MeasureSince {
 					cp.StepsSince++
 				}
-				cp.RecentDone = append(cp.RecentDone, s.Title)
+				if s.Done >= cp.MeasureSince {
+					cp.DoneSteps = append(cp.DoneSteps, ctxDone{ID: s.ID, Title: s.Title, Done: s.Done})
+				}
 				continue
 			}
 			open++
@@ -140,10 +157,12 @@ func (a *API) context(w http.ResponseWriter, r *http.Request) {
 			}
 			cp.Steps = append(cp.Steps, cs)
 		}
-		if len(cp.RecentDone) > 10 {
-			cp.RecentDone = cp.RecentDone[len(cp.RecentDone)-10:]
-		}
 		cp.Left = round(float64(open)*p.StepHours + p.Unsplit)
+		for _, r := range plan.Removed {
+			if r.ProjectID == p.ID {
+				cp.Removed = append(cp.Removed, r)
+			}
+		}
 		if p.Closing != "" {
 			out.Closing = append(out.Closing, cp)
 		} else {
@@ -151,7 +170,7 @@ func (a *API) context(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, r := range plan.Recurrences {
-		out.Recurrences = append(out.Recurrences, ctxRecurrence{Title: r.Title, PerWeek: r.PerWeek, Days: r.Days})
+		out.Recurrences = append(out.Recurrences, ctxRecurrence{Title: r.Title, PerWeek: r.PerWeek, Days: r.Days, Minutes: r.Minutes})
 	}
 	for _, p := range v.Proposals {
 		out.Proposals = append(out.Proposals, p.Title)
