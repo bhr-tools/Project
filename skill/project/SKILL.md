@@ -1,6 +1,6 @@
 ---
 name: project
-description: Plan with Project (Ben's deadline app): bring all projects up to date, replan one or several projects from a plain request ("replanifie IDM", "TDL et PF sont liés", "je pars du 20 au 27"), link steps across projects, re-estimate what is left from Focus and Claude's notebook, and close finished projects. Use when the user types /project (alone, with a project name, or with a request in plain words) or asks to replan, split or close projects of Project.
+description: Plan with Project (Ben's deadline app): bring all projects up to date, replan one or several projects from a plain request ("replanifie IDM", "TDL et PF sont liés", "je pars du 20 au 27"), link steps across projects, re-estimate what is left from the real hours measured in Focus (the work timer) and Claude's notebook, and close finished projects. Use when the user types /project (alone, with a project name, or with a request in plain words) or asks to replan, split or close projects of Project.
 ---
 
 # /project
@@ -22,6 +22,34 @@ shows his deadlines ahead of time; his way of working must not depend on it.
 Hours are a **trend**, to rank and spread the work, never a precise promise.
 Ben never edits hours himself and does not read the estimates: keep them
 honest and simple, and explain a change in one short `why`.
+
+## Focus: the measured hours
+
+Focus is a separate app (a work timer: Pomodoro or stopwatch, from its web
+page, its phone app or the `focus` command line). Each session is recorded
+under a **project name**. A Project project is tied to it by the same name
+(the `focus` field, case ignored); the helper's `focus` command sums the
+sessions of that name since a day.
+
+Why it matters to the user: Project only knows steps and one rough figure of
+hours. Focus brings the **real hours**, so each pass can turn "steps
+checked" into a pace (h per step) and correct the figure left. Without
+Focus, the hours stay a guess plus the user's checks, the notebook learns
+nothing about how long each kind of work really takes, and a closed project
+leaves no calibration. With it, the estimates follow how fast the user
+really works, so the projects are ranked by what they really ask.
+
+What to do:
+- `add_project`: always give a `focus` name, the name the user starts
+  sessions with (short, stable, e.g. "IDM" rather than "IDM 2 — model
+  transformations"), and say it in your message so they use the same one.
+- An open project without a `focus` name: when you touch it, propose an
+  `update_project` with a name, or say in one line what measuring would
+  give. Only once per project, never as a reproach.
+- No Focus at all (`Missing ~/.config/focus/...`, or no sessions in any
+  project): plan from the checks and the files, and tell the user once, in
+  two lines, what Focus would bring and how to start (`focus login <url>`,
+  then sessions under the same project names).
 
 Helper: `python3 -I ~/.claude/skills/project/project.py`
 - `context` — the whole plan as JSON (ids included: use them in operations,
@@ -71,7 +99,7 @@ Closings pending (`closing`) are always done, whatever Ben typed.
    proposal. If the last measure was taken on the `measure_since` day, its
    hours already cover part of that day: subtract them (compare its `at`
    with the `days` of `focus`). A project without a Focus name has no
-   measure: the app reminds Ben to link it.
+   measure (see "Focus" above).
 4. **Look at the work** when you replan: read what defines it on this
    computer (subject, course files, notes, the repo, past exams). Ask Ben
    only what cannot be found.
