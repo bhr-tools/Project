@@ -138,7 +138,7 @@ export async function copyCommand(cmd) {
 /** A pill that shows a Claude Code command and copies it on a click. */
 export function commandButton(cmd, title = 'Copy the command') {
   const button = h('button', {
-    type: 'button', class: 'command', title,
+    type: 'button', class: 'command', title: `${cmd} · ${title}`,
     onclick: async () => {
       if (await copyCommand(cmd)) {
         button.classList.add('copied');

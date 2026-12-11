@@ -123,6 +123,10 @@ button.row:hover, a.row:hover { background: var(--surface-hover); }
   border: 1px solid var(--border); background: var(--surface-hover);
 }
 .command:hover { border-color: var(--accent); }
+/* A long project name cuts the command, never the title. */
+.command { max-width: 240px; min-width: 0; }
+.command code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.command > :not(code) { flex-shrink: 0; }
 .command .copied-label { display: none; color: var(--accent); font-size: var(--fs-xs); }
 .command.copied .copied-label { display: inline; }
 
@@ -182,8 +186,9 @@ a.waits:hover { text-decoration: underline; }
 .project { display: flex; flex-direction: column; gap: 18px; max-width: 860px; }
 .project-head { display: flex; align-items: center; gap: 12px; }
 .project-head > :not(.project-name) { flex-shrink: 0; }
+.project-head > .command { flex-shrink: 100; min-width: 130px; } /* gives way long before the title */
 .project-head .color-dot { width: 12px; height: 12px; margin-right: -4px; }
-.project-name { font-size: var(--fs-xl); font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
+.project-name { font-size: var(--fs-xl); font-weight: 650; min-width: 0; overflow-wrap: break-word; }
 .facts { display: flex; gap: 18px; flex-wrap: wrap; color: var(--text-muted); font-size: var(--fs-md); }
 .facts strong { color: var(--text); font-weight: 500; }
 .facts .quiet, .facts .quiet strong { color: var(--text-dim); }
