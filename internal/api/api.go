@@ -331,8 +331,19 @@ func (a *API) addProposal(w http.ResponseWriter, r *http.Request) {
 		Title   string  `json:"title"`
 		Summary string  `json:"summary"`
 		Ops     []db.Op `json:"ops"`
+		// Steps done only: applied at once (the sessions app, when you say "finished").
+		AutoApply bool `json:"auto_apply"`
 	}
 	if !decode(w, r, &in) {
+		return
+	}
+	if in.AutoApply {
+		id, applied, err := a.store.AddAndApplyDone(in.Title, in.Summary, in.Ops)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"id": id, "applied": applied})
 		return
 	}
 	id, err := a.store.AddProposal(in.Title, in.Summary, in.Ops)

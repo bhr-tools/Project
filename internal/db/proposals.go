@@ -325,6 +325,41 @@ func (s *Store) Dismiss(id int64) error {
 	return nil
 }
 
+// OnlyDoneSteps reports whether a proposal holds nothing but done_step
+// operations: the only kind the sessions app may have applied at once.
+func OnlyDoneSteps(ops []Op) bool {
+	for _, op := range ops {
+		if op.Op != "done_step" || op.Step == nil {
+			return false
+		}
+	}
+	return len(ops) > 0
+}
+
+// AddAndApplyDone records a proposal made only of steps done and applies it
+// at once: the sessions app says "finished", the step is checked without a
+// visit to Review. applied is false when it could not be applied (the
+// proposal then waits in Review as usual). Its "before" snapshot is dropped:
+// the plan as it was is of no use hours later (undoing it would erase what
+// changed since), and a step checked by mistake is unchecked like any other.
+func (s *Store) AddAndApplyDone(title, summary string, ops []Op) (id int64, applied bool, err error) {
+	if !OnlyDoneSteps(ops) {
+		return 0, false, invalid("Only steps done can be applied at once")
+	}
+	if id, err = s.AddProposal(title, summary, ops); err != nil {
+		return 0, false, err
+	}
+	all := make([]int, len(ops))
+	for i := range all {
+		all[i] = i
+	}
+	if s.Apply(id, all) != nil {
+		return id, false, nil
+	}
+	_, err = s.db.Exec(`UPDATE proposals SET before = '' WHERE id = ?`, id)
+	return id, true, err
+}
+
 // UndoApply puts the plan back as it was before a proposal was applied, and
 // opens the proposal again; a dismissed proposal is only opened again.
 func (s *Store) UndoApply(id int64) error {

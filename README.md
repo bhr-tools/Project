@@ -110,3 +110,11 @@ project and per step, `worked_hours`, and per project `worked_since` and
 `1`–`5` views (5: the Guide, how the app works), `a` new project, `,` settings, `u` undo, `?` all keys. In a
 project: `j`/`k`, Space done, `e` edit, `w` waits for…, `a` add a step, `J`/`K` next/previous project, `d`
 delete, drag to reorder.
+
+### Steps finished in the sessions app
+
+`POST /api/proposals` with `"auto_apply": true` applies the proposal at once, but **only** when it holds nothing
+but `done_step` operations (anything else is refused with a 400). The sessions app uses it when you say a step is
+finished: the step is checked without a visit to Review. The answer is `{"id": …, "applied": true}`; if it could not
+be applied (`"applied": false`) the proposal waits in Review as usual. An applied one has no full-plan undo (it would
+erase what changed since): a step checked by mistake is unchecked like any other.

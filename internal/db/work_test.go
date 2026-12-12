@@ -249,3 +249,63 @@ func measure(t *testing.T, s *Store, id int64) {
 		t.Fatal(err)
 	}
 }
+
+// "Finished" in the sessions app checks the step at once, without Review.
+func TestStepsDoneAreAppliedAtOnce(t *testing.T) {
+	s := open(t)
+	id, _ := s.AddProject(ProjectInput{Name: ptr("N7")})
+	step, _ := s.AddStep(id, 0, StepInput{Title: ptr("Metamodel")})
+	s.AddStep(id, 0, StepInput{Title: ptr("OCL")}) // a second step, which must stay open
+	ops := []Op{{Op: "done_step", Step: &Ref{ID: step}, Why: "Finished in the sessions app"}}
+	pid, applied, err := s.AddAndApplyDone("N7: step done", "", ops)
+	if err != nil || !applied {
+		t.Fatalf("applied = %v, err = %v", applied, err)
+	}
+	p := project(t, s, id)
+	for _, st := range p.Steps {
+		if (st.ID == step) != (st.Done != "") {
+			t.Errorf("step %d done = %q (only step %d should be done)", st.ID, st.Done, step)
+		}
+	}
+	list, _ := s.Proposals(true)
+	if len(list) != 1 || list[0].Status != "applied" || list[0].ID != pid {
+		t.Errorf("proposals = %+v", list)
+	}
+	if open, _ := s.Proposals(false); len(open) != 0 {
+		t.Errorf("an applied proposal still waits in Review: %+v", open)
+	}
+	// No full-plan undo: it would erase what changed since.
+	if err := s.UndoApply(pid); err == nil {
+		t.Error("the plan was restored from an old snapshot")
+	}
+}
+
+func TestOnlyStepsDoneAreAppliedAtOnce(t *testing.T) {
+	s := open(t)
+	id, _ := s.AddProject(ProjectInput{Name: ptr("N7")})
+	step, _ := s.AddStep(id, 0, StepInput{Title: ptr("Metamodel")})
+	bad := [][]Op{
+		{{Op: "set_left", Project: &Ref{ID: id}, Left: ptr(1.0)}},
+		{{Op: "done_step", Step: &Ref{ID: step}}, {Op: "notebook", Line: "x"}},
+		{{Op: "done_step"}}, // no step
+		{},
+	}
+	for i, ops := range bad {
+		if _, applied, err := s.AddAndApplyDone("x", "", ops); err == nil || applied {
+			t.Errorf("case %d accepted", i)
+		}
+	}
+	if list, _ := s.Proposals(true); len(list) != 0 {
+		t.Errorf("a refused proposal was recorded: %+v", list)
+	}
+	if project(t, s, id).Steps[0].Done != "" {
+		t.Error("a step was checked")
+	}
+}
+
+func TestAStepThatIsGoneIsRefusedNotApplied(t *testing.T) {
+	s := open(t)
+	if _, applied, err := s.AddAndApplyDone("x", "", []Op{{Op: "done_step", Step: &Ref{ID: 4242}}}); err == nil || applied {
+		t.Errorf("applied = %v, err = %v", applied, err)
+	}
+}

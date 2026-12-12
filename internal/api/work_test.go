@@ -108,3 +108,55 @@ func TestWorkSessionsThroughTheTokenReachTheContext(t *testing.T) {
 		t.Error("the context still mentions focus")
 	}
 }
+
+// The sessions app says "finished": the step is checked at once, and only that.
+func TestAutoApplyIsLimitedToStepsDone(t *testing.T) {
+	store, err := db.Open(filepath.Join(t.TempDir(), "project.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	a, err := New(store, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Auth().SetPassword("a long enough password for the test"); err != nil {
+		t.Fatal(err)
+	}
+	token, _ := a.Auth().CreateAppToken("sessions", ScopeProject)
+	project, _ := store.AddProject(db.ProjectInput{Name: ptr("IDM 2"), Left: ptr(10.0)})
+	step, _ := store.AddStep(project, 0, db.StepInput{Title: ptr("Metamodel")})
+	h := a.Handler()
+	post := func(body map[string]any) *httptest.ResponseRecorder {
+		b, _ := json.Marshal(body)
+		req := httptest.NewRequest(http.MethodPost, "/api/proposals", strings.NewReader(string(b)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	// Anything else than steps done is refused, and nothing is recorded.
+	if rec := post(map[string]any{"title": "x", "auto_apply": true, "ops": []map[string]any{{"op": "set_left", "project": project, "left": 1}}}); rec.Code != http.StatusBadRequest && rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("another operation: %d %s", rec.Code, rec.Body)
+	}
+	// Without auto_apply the proposal waits, as before.
+	if rec := post(map[string]any{"title": "waits", "ops": []map[string]any{{"op": "done_step", "step": step}}}); rec.Code != http.StatusCreated || strings.Contains(rec.Body.String(), `"applied"`) {
+		t.Errorf("without auto_apply: %d %s", rec.Code, rec.Body)
+	}
+	if p, _ := store.Plan("2026-12-01"); p.Projects[0].Steps[0].Done != "" {
+		t.Fatal("a proposal that was not asked to apply itself was applied")
+	}
+	// The open one is dismissed so only the new one counts below.
+	list, _ := store.Proposals(false)
+	if err := store.Dismiss(list[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	rec := post(map[string]any{"title": "now", "auto_apply": true, "ops": []map[string]any{{"op": "done_step", "step": step, "why": "Finished"}}})
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"applied":true`) {
+		t.Fatalf("auto apply: %d %s", rec.Code, rec.Body)
+	}
+	if p, _ := store.Plan("2026-12-01"); p.Projects[0].Steps[0].Done == "" {
+		t.Error("the step was not checked")
+	}
+}
