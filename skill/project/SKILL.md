@@ -30,9 +30,9 @@ drives with keyboard shortcuts; `⌃⌥T` picks the step he works on). It sends
 each period of work to Project **with the ids of the project and of the
 step**, so there is no name to keep in step. They are in `context`:
 
-- per project: `worked_hours` (all of it), `worked_since` (since
-  `measure_since`: what the next measure freezes) and `worked_days` (per day
-  since `measure_since`);
+- per project: `worked_hours` (all of it), `worked_since` (since the last
+  measure, to the second: about what the next measure will freeze) and
+  `worked_days` (per day, same period);
 - per step: `worked_hours`, on open steps and on `done_steps`: how long a
   step really took.
 
@@ -90,12 +90,12 @@ Closings pending (`closing`) are always done, whatever Ben typed.
    question for all of them, before sending. His answer goes in the
    notebook (what he skips, what matters to him).
 3. **Measure** (if the project has `worked_since` above 0): a `measure`
-   operation with `hours` = `worked_since`. `steps_done` =
-   `steps_done_since` **plus** the `done_step` operations of this
-   proposal. If the last measure was taken on the `measure_since` day, its
-   hours already cover part of that day: subtract them (compare its `at`
-   with `worked_days`). A project with no hours worked has no measure
-   (see "The real hours" above).
+   operation with `from_work: true`, no `hours` and no `since`: Project counts
+   the hours worked since the last measure itself, to the second, **when Ben
+   applies the proposal** (what he works while it waits for review is
+   included, nothing is counted twice). `steps_done` = `steps_done_since`
+   **plus** the `done_step` operations of this proposal. A project with no
+   hours worked has no measure (see "The real hours" above).
 4. **Look at the work** when you replan: read what defines it on this
    computer (subject, course files, notes, the repo, past exams). Ask Ben
    only what cannot be found.
@@ -157,8 +157,8 @@ holds some.
 
 For each project in `closing` (deleted in the app, waiting to be closed):
 - `measure` operation for that last period if `worked_since` is above 0
-  (`hours` = `worked_since`, `steps_done` = `steps_done_since`, `since` =
-  `measure_since`). Without hours worked, skip the measure.
+  (`from_work: true`, `steps_done` = `steps_done_since`). Without hours
+  worked, skip the measure.
 - `close` operation with one self-contained `line`: the kind of work, the
   period, the first estimate (`first_estimate`), the real hours worked (all
   `measures` plus this one), the steps done, h per step. Fold it into the
@@ -195,7 +195,7 @@ earlier operation of the same proposal gave to what it creates.
 | `remove_step` | `step` (no longer needed) |
 | `move_step` | `step`, `after` (absent: first) |
 | `link` / `unlink` | `step`, `waits_for` |
-| `measure` | `project`, `since`, `hours`, `steps_done` |
+| `measure` | `project`, `from_work: true` (hours counted by Project when applied), `steps_done`. Without `from_work`: `since`, `hours` |
 | `notebook` | `line` (the whole new notebook) |
 | `close` | `project`, `line` (closing line), deletes the project |
 

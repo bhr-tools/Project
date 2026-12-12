@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"strings"
+	"time"
 )
 
 // Every change goes through an editor on a transaction, so that the API and
@@ -479,9 +480,29 @@ func (e *editor) checkCycles() error {
 	return nil
 }
 
-func (e *editor) addMeasure(projectID int64, since string, hours float64, steps int) error {
+func (e *editor) addMeasure(projectID int64, since string, hours float64, steps int, fromWork bool) error {
 	if _, err := e.project(projectID); err != nil {
 		return err
+	}
+	if fromWork {
+		// The hours worked since the last measure (or since the project began), up to this very moment:
+		// counted when the proposal is applied, so what was worked while it waited for review is not lost.
+		from, err := e.measureStart(projectID)
+		if err != nil {
+			return err
+		}
+		to, err := time.Parse(time.RFC3339, e.stamp)
+		if err != nil {
+			return err
+		}
+		work, err := readWork(e.q)
+		if err != nil {
+			return err
+		}
+		hours = HoursBetween(work, projectID, from, to)
+		if since == "" {
+			since = from.In(to.Location()).Format(time.DateOnly)
+		}
 	}
 	if err := checkDate(since); err != nil || since == "" {
 		return invalid("A measure needs the day its period starts")
@@ -491,6 +512,24 @@ func (e *editor) addMeasure(projectID int64, since string, hours float64, steps 
 	}
 	_, err := e.q.Exec(`INSERT INTO measures (project_id, at, since, hours, steps) VALUES (?, ?, ?, ?, ?)`, projectID, e.stamp, since, hours, steps)
 	return err
+}
+
+// measureStart is when the next measure of a project begins: the last
+// measure, or the creation of the project when it has none.
+func (e *editor) measureStart(projectID int64) (time.Time, error) {
+	var at string
+	err := e.q.QueryRow(`SELECT at FROM measures WHERE project_id = ? ORDER BY at DESC, id DESC LIMIT 1`, projectID).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = e.q.QueryRow(`SELECT created FROM projects WHERE id = ?`, projectID).Scan(&at)
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	from, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		return time.Time{}, nil // a date that cannot be read: count everything
+	}
+	return from, nil
 }
 
 // NotebookMax bounds Claude's notebook: it is condensed, never a log.

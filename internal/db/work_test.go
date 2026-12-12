@@ -45,9 +45,11 @@ func TestWorkSessionRefused(t *testing.T) {
 		"bad start":       func(w *WorkSession) { w.Start = "yesterday" },
 		"bad end":         func(w *WorkSession) { w.End = "" },
 		"ends before":     func(w *WorkSession) { w.End = "2026-11-30T07:00:00Z" },
-		"over 24 hours":   func(w *WorkSession) { w.End = "2026-12-02T08:00:00Z" },
+		"over 72 hours":   func(w *WorkSession) { w.End = "2026-12-04T08:00:00Z" },
 		"negative step":   func(w *WorkSession) { w.StepID = -1 },
 		"unknown project": func(w *WorkSession) { w.ProjectID = 999 },
+		"no project":      func(w *WorkSession) { w.ProjectID = 0 },
+		"odd uuid":        func(w *WorkSession) { w.UUID = "../../etc/passwd" },
 	}
 	for name, change := range cases {
 		w := ok
@@ -65,15 +67,17 @@ func TestWorkedOnSumsPerProjectDayAndStep(t *testing.T) {
 	s := open(t)
 	a, _ := s.AddProject(ProjectInput{Name: ptr("A")})
 	b, _ := s.AddProject(ProjectInput{Name: ptr("B")})
-	put(t, s, sessionA, a, 7, "2026-11-20T09:00:00Z", "2026-11-20T10:00:00Z") // before the period
-	put(t, s, sessionB, a, 8, "2026-11-30T09:00:00Z", "2026-11-30T10:30:00Z")
+	step7, _ := s.AddStep(a, 0, StepInput{Title: ptr("Seven")})
+	step8, _ := s.AddStep(a, 0, StepInput{Title: ptr("Eight")})
+	put(t, s, sessionA, a, step7, "2026-11-20T09:00:00Z", "2026-11-20T10:00:00Z") // before the period
+	put(t, s, sessionB, a, step8, "2026-11-30T09:00:00Z", "2026-11-30T10:30:00Z")
 	put(t, s, "cccccccc-0000", b, 0, "2026-11-30T09:00:00Z", "2026-11-30T09:30:00Z")
 	plan, _ := s.Plan("2026-11-30")
-	w := WorkedOn(plan.Work, a, "2026-11-25", time.UTC)
+	w := WorkedOn(plan.Work, a, time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC), time.UTC)
 	if w.Total != 2.5 || w.Since != 1.5 || w.Days["2026-11-30"] != 1.5 || len(w.Days) != 1 {
 		t.Errorf("worked = %+v", w)
 	}
-	if w.Steps[7] != 1 || w.Steps[8] != 1.5 {
+	if w.Steps[step7] != 1 || w.Steps[step8] != 1.5 {
 		t.Errorf("per step = %+v", w.Steps)
 	}
 }
@@ -122,7 +126,7 @@ func TestReusedProjectIDStartsWithoutOldHours(t *testing.T) {
 	if newID != id {
 		t.Skipf("the id was not reused (%d, %d): nothing to check", id, newID)
 	}
-	if plan, _ := s.Plan("2026-11-30"); WorkedOn(plan.Work, newID, "", time.UTC).Total != 0 {
+	if plan, _ := s.Plan("2026-11-30"); WorkedOn(plan.Work, newID, time.Time{}, time.UTC).Total != 0 {
 		t.Error("the new project inherited the hours of the deleted one")
 	}
 }
@@ -171,4 +175,77 @@ func TestMigrationKeepsTheProjectsOfAnOldDatabase(t *testing.T) {
 		t.Fatalf("after the migration: %+v / %+v", plan.Projects, plan.Measures)
 	}
 	put(t, s, sessionA, 7, 0, "2026-11-30T08:00:00Z", "2026-11-30T09:00:00Z")
+}
+
+func TestAWeekendWithoutSleepIsAccepted(t *testing.T) {
+	s := open(t)
+	id, _ := s.AddProject(ProjectInput{Name: ptr("N7")})
+	put(t, s, sessionA, id, 0, "2026-11-27T08:00:00Z", "2026-11-29T20:00:00Z") // 60 h
+}
+
+// A step that is not in the project is dropped, the hours stay the project's.
+func TestAStepOfAnotherProjectIsDropped(t *testing.T) {
+	s := open(t)
+	a, _ := s.AddProject(ProjectInput{Name: ptr("A")})
+	b, _ := s.AddProject(ProjectInput{Name: ptr("B")})
+	mine, _ := s.AddStep(a, 0, StepInput{Title: ptr("Mine")})
+	theirs, _ := s.AddStep(b, 0, StepInput{Title: ptr("Theirs")})
+	put(t, s, sessionA, a, mine, "2026-11-30T08:00:00Z", "2026-11-30T09:00:00Z")
+	put(t, s, sessionB, a, theirs, "2026-11-30T09:00:00Z", "2026-11-30T10:00:00Z")
+	put(t, s, "cccccccc-0000", a, 9999, "2026-11-30T10:00:00Z", "2026-11-30T11:00:00Z")
+	plan, _ := s.Plan("2026-11-30")
+	w := WorkedOn(plan.Work, a, time.Time{}, time.UTC)
+	if w.Total != 3 || w.Steps[mine] != 1 || w.Steps[0] != 2 || w.Steps[theirs] != 0 {
+		t.Errorf("worked = %+v", w)
+	}
+}
+
+// A session running at the instant of a measure is cut in two: no hour is counted twice or lost.
+func TestASessionCutByTheInstantOfAMeasure(t *testing.T) {
+	s := open(t)
+	s.Now = func() time.Time { return time.Date(2026, 11, 30, 7, 0, 0, 0, time.UTC) } // the project exists before the work
+	id, _ := s.AddProject(ProjectInput{Name: ptr("N7")})
+	// 08:00 to 10:00; the measure is taken at 09:00 (the store clock).
+	put(t, s, sessionA, id, 0, "2026-11-30T08:00:00Z", "2026-11-30T10:00:00Z")
+	s.Now = func() time.Time { return time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC) }
+	measure(t, s, id)
+	// At 11:00 the next measure takes the second hour only.
+	s.Now = func() time.Time { return time.Date(2026, 11, 30, 11, 0, 0, 0, time.UTC) }
+	measure(t, s, id)
+	plan, _ := s.Plan("2026-11-30")
+	if len(plan.Measures) != 2 || plan.Measures[0].Hours != 1 || plan.Measures[1].Hours != 1 {
+		t.Errorf("measures = %+v, want 1 h then 1 h", plan.Measures)
+	}
+}
+
+// The hours are counted when the proposal is applied, not when it was written.
+func TestMeasureFromWorkCountsAtApplyTime(t *testing.T) {
+	s := open(t)
+	id, _ := s.AddProject(ProjectInput{Name: ptr("N7")})
+	s.Now = func() time.Time { return time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC) }
+	pid, err := s.AddProposal("measure", "", []Op{{Op: "measure", Project: &Ref{ID: id}, FromWork: true, StepsDone: 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Worked after the proposal was written, before it is applied.
+	put(t, s, sessionA, id, 0, "2026-11-30T09:00:00Z", "2026-11-30T10:30:00Z")
+	s.Now = func() time.Time { return time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC) }
+	if err := s.Apply(pid, []int{0}); err != nil {
+		t.Fatal(err)
+	}
+	plan, _ := s.Plan("2026-11-30")
+	if len(plan.Measures) != 1 || plan.Measures[0].Hours != 1.5 || plan.Measures[0].Steps != 2 || plan.Measures[0].Since != "2026-11-30" {
+		t.Errorf("measures = %+v", plan.Measures)
+	}
+}
+
+func measure(t *testing.T, s *Store, id int64) {
+	t.Helper()
+	pid, err := s.AddProposal("measure", "", []Op{{Op: "measure", Project: &Ref{ID: id}, FromWork: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(pid, []int{0}); err != nil {
+		t.Fatal(err)
+	}
 }

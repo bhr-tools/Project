@@ -100,10 +100,10 @@ PUT /api/work-sessions/{uuid}
 
 The uuid is chosen by the sender and sending it again replaces the session,
 so a retry (or a running session sent every minute with a later `end`) never
-counts twice. A session lasts 24 hours at most. `GET /api/context` gives, per
+counts twice. A session lasts 72 hours at most (a step that is not in the project is dropped: the hours stay the project's). `GET /api/context` gives, per
 project and per step, `worked_hours`, and per project `worked_since` and
-`worked_days` since the last measure: that is what /project freezes in the
-next measure. The token may record hours; it cannot change the plan.
+`worked_days` since the last measure, to the second. The `measure` operation takes
+`from_work: true`: Project then counts those hours itself when the proposal is applied. The token may record hours; it cannot change the plan.
 
 ## Keys
 

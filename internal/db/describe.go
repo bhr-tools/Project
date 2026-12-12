@@ -213,6 +213,11 @@ func describe(plan *Plan, ops []Op) []OpLine {
 				per = fmt.Sprintf(": ≈ %s per step", hours(op.Hours/float64(op.StepsDone)))
 			}
 			l.Project = pname(op.Project)
+			if op.FromWork {
+				// The hours are counted when the proposal is applied: what is worked while it waits is included.
+				l.Text = fmt.Sprintf("Hours worked since the last measure, counted when applied; %d steps done", op.StepsDone)
+				break
+			}
 			l.Text = fmt.Sprintf("Since %s: %s worked, %d steps done%s", op.Since, hours(op.Hours), op.StepsDone, per)
 		case "calibration":
 			l.Kind = "Calibration"

@@ -21,8 +21,9 @@ type WorkSession struct {
 }
 
 // The longest period one session may cover: a longer one is a mistake
-// (a timer left on), not work.
-const maxWorkSession = 24 * time.Hour
+// (a timer left on), not work. The sessions app closes a session when the
+// computer sleeps or locks, so three days is a long weekend at the desk.
+const maxWorkSession = 72 * time.Hour
 
 // The uuid is kept as sent, within these bounds (a Swift UUID is 36 characters).
 const (
@@ -53,13 +54,16 @@ func (w WorkSession) Day(loc *time.Location) string {
 // Worked is the real time spent on a project.
 type Worked struct {
 	Total float64            // all the sessions
-	Since float64            // the sessions that started on sinceDay or after
-	Days  map[string]float64 // hours per day since sinceDay
+	Since float64            // the hours after the instant `from`
+	Days  map[string]float64 // those hours per day
 	Steps map[int64]float64  // hours per step, all the sessions
 }
 
-// WorkedOn adds up the sessions of one project. sinceDay is YYYY-MM-DD ("" counts everything as "since").
-func WorkedOn(list []WorkSession, projectID int64, sinceDay string, loc *time.Location) Worked {
+// WorkedOn adds up the sessions of one project. The hours "since" count only
+// the part of a session after `from` (the instant of the last measure): a
+// session that was running at that instant is cut in two, so no hour is
+// counted twice or lost. A zero `from` counts everything.
+func WorkedOn(list []WorkSession, projectID int64, from time.Time, loc *time.Location) Worked {
 	w := Worked{Days: map[string]float64{}, Steps: map[int64]float64{}}
 	for _, s := range list {
 		if s.ProjectID != projectID {
@@ -68,19 +72,59 @@ func WorkedOn(list []WorkSession, projectID int64, sinceDay string, loc *time.Lo
 		h := s.Hours()
 		w.Total += h
 		w.Steps[s.StepID] += h
-		if day := s.Day(loc); day >= sinceDay {
-			w.Since += h
-			w.Days[day] += h
+		start, end, ok := s.period()
+		if !ok {
+			continue
 		}
+		if start.Before(from) {
+			start = from
+		}
+		if !end.After(start) {
+			continue
+		}
+		since := end.Sub(start).Hours()
+		w.Since += since
+		w.Days[start.In(loc).Format(time.DateOnly)] += since
 	}
 	return w
+}
+
+// HoursBetween is the time worked on a project from `from` to `to`.
+func HoursBetween(list []WorkSession, projectID int64, from, to time.Time) float64 {
+	total := 0.0
+	for _, s := range list {
+		start, end, ok := s.period()
+		if !ok || s.ProjectID != projectID {
+			continue
+		}
+		if start.Before(from) {
+			start = from
+		}
+		if end.After(to) {
+			end = to
+		}
+		if end.After(start) {
+			total += end.Sub(start).Hours()
+		}
+	}
+	return total
+}
+
+// period reads the two dates (ok is false when one cannot be read).
+func (w WorkSession) period() (start, end time.Time, ok bool) {
+	start, err1 := time.Parse(time.RFC3339, w.Start)
+	end, err2 := time.Parse(time.RFC3339, w.End)
+	return start, end, err1 == nil && err2 == nil && !end.Before(start)
 }
 
 // PutWorkSession records a session, or replaces the one with the same uuid.
 func (s *Store) PutWorkSession(w WorkSession) error {
 	w.UUID = strings.ToLower(strings.TrimSpace(w.UUID))
-	if n := len(w.UUID); n < minUUID || n > maxUUID {
-		return invalid("A work session needs its uuid (%d to %d characters)", minUUID, maxUUID)
+	if n := len(w.UUID); n < minUUID || n > maxUUID || strings.Trim(w.UUID, "0123456789abcdef-") != "" {
+		return invalid("A work session needs its uuid (%d to %d characters: digits, a to f and dashes)", minUUID, maxUUID)
+	}
+	if w.ProjectID <= 0 {
+		return invalid("A work session needs its project")
 	}
 	start, err := time.Parse(time.RFC3339, w.Start)
 	if err != nil {
@@ -103,6 +147,13 @@ func (s *Store) PutWorkSession(w WorkSession) error {
 		var one int
 		if err := tx.QueryRow(`SELECT 1 FROM projects WHERE id = ?`, w.ProjectID).Scan(&one); err != nil {
 			return ErrNotFound
+		}
+		// A step that is not in this project (deleted since, or another project's) is dropped: the hours stay
+		// the project's, never attached to a step that is not there.
+		if w.StepID > 0 {
+			if err := tx.QueryRow(`SELECT 1 FROM steps WHERE id = ? AND project_id = ?`, w.StepID, w.ProjectID).Scan(&one); err != nil {
+				w.StepID = 0
+			}
 		}
 		_, err := tx.Exec(`INSERT INTO work_sessions (uuid, project_id, step_id, started, ended) VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT(uuid) DO UPDATE SET project_id = excluded.project_id, step_id = excluded.step_id, started = excluded.started, ended = excluded.ended`,

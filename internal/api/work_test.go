@@ -39,8 +39,10 @@ func TestWorkSessionsThroughTheTokenReachTheContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	store.Now = func() time.Time { return time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC) } // the project exists before the work
 	project, _ := store.AddProject(db.ProjectInput{Name: ptr("IDM 2"), Date: ptr("2027-01-20"), Left: ptr(10.0)})
 	step, _ := store.AddStep(project, 0, db.StepInput{Title: ptr("Metamodel")})
+	store.Now = func() time.Time { return time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC) }
 	h := a.Handler()
 
 	send := func(token, uuid, body string) *httptest.ResponseRecorder {
@@ -98,6 +100,9 @@ func TestWorkSessionsThroughTheTokenReachTheContext(t *testing.T) {
 	p := ctx.Projects[0]
 	if p.Worked != 2 || p.WorkedSince != 2 || p.WorkedDays["2026-12-12"] != 2 || p.Steps[0].Worked != 2 {
 		t.Errorf("context hours = %+v", p)
+	}
+	if rec := send(token, "dddddddd-0000", `{"start":"2026-12-12T09:00:00Z","end":"2026-12-12T10:00:00Z"}`); rec.Code != http.StatusBadRequest && rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("no project: %d, want a 400", rec.Code)
 	}
 	if strings.Contains(rec.Body.String(), `"focus"`) {
 		t.Error("the context still mentions focus")

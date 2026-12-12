@@ -55,7 +55,7 @@ type ctxProject struct {
 
 	// The real hours, from the sessions app (work sessions sent with this project's id).
 	Worked      float64            `json:"worked_hours"`          // all of it
-	WorkedSince float64            `json:"worked_since"`          // since measure_since: what the next measure freezes
+	WorkedSince float64            `json:"worked_since"`          // since the last measure, to the second: about what the next one freezes
 	WorkedDays  map[string]float64 `json:"worked_days,omitempty"` // per day since measure_since
 }
 
@@ -141,7 +141,7 @@ func (a *API) context(w http.ResponseWriter, r *http.Request) {
 		if ms := measures[p.ID]; len(ms) > 0 {
 			cp.MeasureSince = ms[len(ms)-1].At[:10]
 		}
-		worked := db.WorkedOn(plan.Work, p.ID, cp.MeasureSince, now.Location())
+		worked := db.WorkedOn(plan.Work, p.ID, measureStart(p.Created, measures[p.ID]), now.Location())
 		cp.Worked, cp.WorkedSince, cp.WorkedDays = round(worked.Total), round(worked.Since), roundDays(worked.Days)
 		open := 0
 		for _, s := range p.Steps {
@@ -193,4 +193,19 @@ func roundDays(days map[string]float64) map[string]float64 {
 		out[d] = round(h)
 	}
 	return out
+}
+
+// measureStart is the instant the next measure of a project begins: the last
+// measure, or the creation of the project when it has none. Zero (count
+// everything) when the date cannot be read.
+func measureStart(created string, measures []db.Measure) time.Time {
+	at := created
+	if len(measures) > 0 {
+		at = measures[len(measures)-1].At
+	}
+	t, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
 }

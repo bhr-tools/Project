@@ -203,7 +203,7 @@ function projectPane(p) {
         onclick: (e) => openMenu(e.currentTarget, [
           p.single ? null : { label: 'Reset the steps', run: () => resetProject(p) },
           'separator',
-          { label: p.worked > 0 ? 'Delete (then closed by /project)' : 'Delete', danger: true, run: () => removeProject(p) },
+          { label: p.has_work ? 'Delete (then closed by /project)' : 'Delete', danger: true, run: () => removeProject(p) },
         ].filter(Boolean)),
       }, icon('more'))),
     h('div', { class: 'facts' }, facts.map(([k, v, cls]) => h('span', { class: cls }, `${k} `, h('strong', {}, v)))),
@@ -340,7 +340,7 @@ async function resetProject(p) {
 }
 
 async function removeProject(p) {
-  const text = p.worked > 0
+  const text = p.has_work
     ? `Delete “${p.name}”? It waits to be closed: the next /project takes its last measure of the hours worked and writes its calibration line.`
     : `Delete “${p.name}” and its steps?`;
   if (!await confirmDialog('Delete the project', text, { okText: 'Delete' })) return;

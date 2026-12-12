@@ -80,7 +80,8 @@ type Op struct {
 	Since     string  `json:"since,omitempty"` // measure
 	Hours     float64 `json:"hours,omitempty"`
 	StepsDone int     `json:"steps_done,omitempty"`
-	Line      string  `json:"line,omitempty"` // calibration, close; notebook: the whole text
+	FromWork  bool    `json:"from_work,omitempty"` // measure: the hours are those worked since the last measure, counted when applied
+	Line      string  `json:"line,omitempty"`      // calibration, close; notebook: the whole text
 }
 
 // OpKinds are the operations a proposal may hold.
@@ -630,7 +631,7 @@ func (e *editor) apply(ops []Op, chosen []int) error {
 			if err != nil {
 				return err
 			}
-			if err := e.addMeasure(id, op.Since, op.Hours, op.StepsDone); err != nil {
+			if err := e.addMeasure(id, op.Since, op.Hours, op.StepsDone, op.FromWork); err != nil {
 				return wrap(i, err)
 			}
 			if err := e.reviewed(id); err != nil {
