@@ -235,9 +235,6 @@ a.waits:hover { text-decoration: underline; }
 }
 .composer { display: flex; }
 .composer .input { height: 40px; border-radius: var(--r-lg); padding: 0 14px; }
-.no-focus { font-size: var(--fs-sm); color: var(--text-dim); text-decoration: underline dotted; text-underline-offset: 3px; }
-.no-focus:hover { color: var(--text-muted); }
-.card .no-focus { align-self: flex-start; text-decoration: none; }
 .actions { display: flex; gap: 8px; }
 
 /* ---- Deadlines -------------------------------------------------------- */

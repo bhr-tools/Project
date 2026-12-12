@@ -207,7 +207,7 @@ func TestProposal(t *testing.T) {
 	ro, _ := s.AddProject(ProjectInput{Name: ptr("RO"), Date: ptr("2027-01-15")})
 	tp4, _ := s.AddStep(ro, 0, StepInput{Title: ptr("TP4")})
 	ops := []Op{
-		{Op: "add_project", Ref: "idm", Name: ptr("IDM 2"), Date: ptr("2026-12-28"), Focus: ptr("IDM 2")},
+		{Op: "add_project", Ref: "idm", Name: ptr("IDM 2"), Date: ptr("2026-12-28")},
 		{Op: "add_steps", Project: &Ref{Ref: "idm"}, Steps: []NewStep{
 			{Ref: "s1", Title: "Metamodel"},
 			{Ref: "s2", Title: "Check the nets", WaitsFor: []Ref{{ID: tp4}}},
@@ -268,7 +268,10 @@ func TestProposal(t *testing.T) {
 
 func TestClosing(t *testing.T) {
 	s := open(t)
-	id, _ := s.AddProject(ProjectInput{Name: ptr("IDM 1"), Focus: ptr("IDM")})
+	id, _ := s.AddProject(ProjectInput{Name: ptr("IDM 1")})
+	if err := s.PutWorkSession(WorkSession{UUID: "11111111-aaaa", ProjectID: id, Start: "2026-11-02T09:00:00Z", End: "2026-11-02T11:00:00Z"}); err != nil {
+		t.Fatal(err)
+	}
 	_, closing, err := s.DeleteProject(id)
 	if err != nil || !closing {
 		t.Fatalf("closing %v %v", closing, err)

@@ -18,6 +18,7 @@ type ctxStep struct {
 	Note      string    `json:"note,omitempty"`
 	WaitsFor  []ctxLink `json:"waits_for,omitempty"`
 	NeededBy  []ctxLink `json:"needed_by,omitempty"`
+	Worked    float64   `json:"worked_hours,omitempty"` // real hours worked on this step
 }
 
 type ctxLink struct {
@@ -34,7 +35,6 @@ type ctxProject struct {
 	Target        string       `json:"target,omitempty"`        // what its demand aims for: target_days before the date
 	TargetPassed  bool         `json:"target_passed,omitempty"` // then it aims for the date itself
 	Weekly        float64      `json:"weekly,omitempty"`
-	Focus         string       `json:"focus,omitempty"`
 	Note          string       `json:"note,omitempty"`
 	Left          float64      `json:"left"`
 	Unsplit       float64      `json:"unsplit"`
@@ -52,13 +52,19 @@ type ctxProject struct {
 	Measures     []db.Measure `json:"measures,omitempty"`
 	MeasureSince string       `json:"measure_since"`    // the next measure starts here
 	StepsSince   int          `json:"steps_done_since"` // steps done since then
+
+	// The real hours, from the sessions app (work sessions sent with this project's id).
+	Worked      float64            `json:"worked_hours"`          // all of it
+	WorkedSince float64            `json:"worked_since"`          // since measure_since: what the next measure freezes
+	WorkedDays  map[string]float64 `json:"worked_days,omitempty"` // per day since measure_since
 }
 
 // A step checked in the app.
 type ctxDone struct {
-	ID    int64  `json:"id"`
-	Title string `json:"title"`
-	Done  string `json:"done"`
+	ID     int64   `json:"id"`
+	Title  string  `json:"title"`
+	Done   string  `json:"done"`
+	Worked float64 `json:"worked_hours,omitempty"` // real hours worked on this step
 }
 
 type ctxRecurrence struct {
@@ -128,13 +134,15 @@ func (a *API) context(w http.ResponseWriter, r *http.Request) {
 	out := contextOut{Today: v.Today, TargetDays: v.TargetDays, Pace: v.Total, Projects: []ctxProject{}, Closing: []ctxProject{}, Recurrences: []ctxRecurrence{},
 		Notebook: plan.Calibration, Proposals: []string{}, Ops: db.OpKinds}
 	for _, p := range plan.Projects {
-		cp := ctxProject{ID: p.ID, Name: p.Name, Date: p.Date, Weekly: p.Weekly, Focus: p.Focus, Note: p.Note, Unsplit: p.Unsplit,
+		cp := ctxProject{ID: p.ID, Name: p.Name, Date: p.Date, Weekly: p.Weekly, Note: p.Note, Unsplit: p.Unsplit,
 			HoursPerStep: p.StepHours, Demand: demand[p.ID], FirstEstimate: p.FirstEstimate, Created: p.Created, Closing: p.Closing, Single: p.Single,
 			Steps: []ctxStep{}, Measures: measures[p.ID], Target: aims[p.ID].Target, TargetPassed: aims[p.ID].Over}
 		cp.MeasureSince = p.Created[:min(10, len(p.Created))]
 		if ms := measures[p.ID]; len(ms) > 0 {
 			cp.MeasureSince = ms[len(ms)-1].At[:10]
 		}
+		worked := db.WorkedOn(plan.Work, p.ID, cp.MeasureSince, now.Location())
+		cp.Worked, cp.WorkedSince, cp.WorkedDays = round(worked.Total), round(worked.Since), roundDays(worked.Days)
 		open := 0
 		for _, s := range p.Steps {
 			if s.Done != "" {
@@ -143,12 +151,12 @@ func (a *API) context(w http.ResponseWriter, r *http.Request) {
 					cp.StepsSince++
 				}
 				if s.Done >= cp.MeasureSince {
-					cp.DoneSteps = append(cp.DoneSteps, ctxDone{ID: s.ID, Title: s.Title, Done: s.Done})
+					cp.DoneSteps = append(cp.DoneSteps, ctxDone{ID: s.ID, Title: s.Title, Done: s.Done, Worked: round(worked.Steps[s.ID])})
 				}
 				continue
 			}
 			open++
-			cs := ctxStep{ID: s.ID, Title: s.Title, Milestone: s.Milestone, Note: s.Note}
+			cs := ctxStep{ID: s.ID, Title: s.Title, Milestone: s.Milestone, Note: s.Note, Worked: round(worked.Steps[s.ID])}
 			for _, w := range s.WaitsFor {
 				cs.WaitsFor = append(cs.WaitsFor, link(w))
 			}
@@ -176,4 +184,13 @@ func (a *API) context(w http.ResponseWriter, r *http.Request) {
 		out.Proposals = append(out.Proposals, p.Title)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// roundDays rounds each day's hours like the other figures.
+func roundDays(days map[string]float64) map[string]float64 {
+	out := make(map[string]float64, len(days))
+	for d, h := range days {
+		out[d] = round(h)
+	}
+	return out
 }

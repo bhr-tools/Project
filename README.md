@@ -16,8 +16,8 @@ tests/e2e/run.sh                              # Playwright, screenshots in tests
 ```
 
 - `internal/engine` — what each project asks, pure and tested.
-- `internal/db` — the projects, steps, links, recurrences, Focus measures and
-  proposals (`<data-dir>/project.db`); the former version's database is taken
+- `internal/db` — the projects, steps, links, recurrences, measures, work
+  sessions and proposals (`<data-dir>/project.db`); the former version's database is taken
   over on the first start (`legacy.go`, a copy kept as `project.db.v1-backup`).
 - `internal/api` — the JSON API; `web/` — the embedded app.
 - `skill/project` — the `/project` command of Claude Code (link it into
@@ -72,8 +72,8 @@ knows, and sends a **proposal** (`POST /api/proposals`): operations checked at
 once on the current plan, then ticked and applied in the app (Today →
 Review), undoable.
 
-- `/project` alone brings every project up to date: closings (last Focus
-  measure, one closing line), Focus measures, what was really done checked
+- `/project` alone brings every project up to date: closings (last
+  measure, one closing line), measures of the hours worked, what was really done checked
   against the steps checked, questions on the important steps deleted,
   steps for the projects with none left.
 - `/project <name>` replans that project; `/project <request in plain
@@ -85,8 +85,25 @@ Review), undoable.
   Claude only.
 
 A token: Settings → Access for /project; the dialog gives the command that
-writes `~/.config/project/{server,token}`. Focus is read with the Focus
-command line's own token (`~/.config/focus`).
+writes `~/.config/project/{server,token}`.
+
+## The real hours
+
+The hours really worked come from a timer app on the user's computer (the
+sessions app), not from a name matched by hand. It sends each period of work
+with the project and step ids, with the same token as /project:
+
+```
+PUT /api/work-sessions/{uuid}
+{"project_id": 3, "step_id": 12, "start": "2026-12-12T09:00:00Z", "end": "2026-12-12T10:30:00Z"}
+```
+
+The uuid is chosen by the sender and sending it again replaces the session,
+so a retry (or a running session sent every minute with a later `end`) never
+counts twice. A session lasts 24 hours at most. `GET /api/context` gives, per
+project and per step, `worked_hours`, and per project `worked_since` and
+`worked_days` since the last measure: that is what /project freezes in the
+next measure. The token may record hours; it cannot change the plan.
 
 ## Keys
 

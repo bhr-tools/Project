@@ -1,0 +1,174 @@
+package db
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+
+	kitstore "github.com/bhr-tools/kit/store"
+)
+
+const (
+	sessionA = "aaaaaaaa-0000-0000-0000-000000000001"
+	sessionB = "bbbbbbbb-0000-0000-0000-000000000002"
+)
+
+func put(t *testing.T, s *Store, uuid string, project, step int64, start, end string) {
+	t.Helper()
+	if err := s.PutWorkSession(WorkSession{UUID: uuid, ProjectID: project, StepID: step, Start: start, End: end}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWorkSessionIsReplacedNotAdded(t *testing.T) {
+	s := open(t)
+	id, _ := s.AddProject(ProjectInput{Name: ptr("N7")})
+	// A running session is sent again and again with a later end.
+	put(t, s, sessionA, id, 0, "2026-11-30T08:00:00Z", "2026-11-30T08:10:00Z")
+	put(t, s, sessionA, id, 0, "2026-11-30T08:00:00Z", "2026-11-30T09:00:00Z")
+	put(t, s, sessionA, id, 0, "2026-11-30T08:00:00Z", "2026-11-30T09:00:00Z")
+	plan, _ := s.Plan("2026-11-30")
+	if len(plan.Work) != 1 {
+		t.Fatalf("%d sessions, want 1 (same uuid)", len(plan.Work))
+	}
+	if h := plan.Work[0].Hours(); h != 1 {
+		t.Errorf("hours = %v, want 1", h)
+	}
+}
+
+func TestWorkSessionRefused(t *testing.T) {
+	s := open(t)
+	id, _ := s.AddProject(ProjectInput{Name: ptr("N7")})
+	ok := WorkSession{UUID: sessionA, ProjectID: id, Start: "2026-11-30T08:00:00Z", End: "2026-11-30T09:00:00Z"}
+	cases := map[string]func(w *WorkSession){
+		"no uuid":         func(w *WorkSession) { w.UUID = "" },
+		"bad start":       func(w *WorkSession) { w.Start = "yesterday" },
+		"bad end":         func(w *WorkSession) { w.End = "" },
+		"ends before":     func(w *WorkSession) { w.End = "2026-11-30T07:00:00Z" },
+		"over 24 hours":   func(w *WorkSession) { w.End = "2026-12-02T08:00:00Z" },
+		"negative step":   func(w *WorkSession) { w.StepID = -1 },
+		"unknown project": func(w *WorkSession) { w.ProjectID = 999 },
+	}
+	for name, change := range cases {
+		w := ok
+		change(&w)
+		if err := s.PutWorkSession(w); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if plan, _ := s.Plan("2026-11-30"); len(plan.Work) != 0 {
+		t.Errorf("a refused session was recorded: %+v", plan.Work)
+	}
+}
+
+func TestWorkedOnSumsPerProjectDayAndStep(t *testing.T) {
+	s := open(t)
+	a, _ := s.AddProject(ProjectInput{Name: ptr("A")})
+	b, _ := s.AddProject(ProjectInput{Name: ptr("B")})
+	put(t, s, sessionA, a, 7, "2026-11-20T09:00:00Z", "2026-11-20T10:00:00Z") // before the period
+	put(t, s, sessionB, a, 8, "2026-11-30T09:00:00Z", "2026-11-30T10:30:00Z")
+	put(t, s, "cccccccc-0000", b, 0, "2026-11-30T09:00:00Z", "2026-11-30T09:30:00Z")
+	plan, _ := s.Plan("2026-11-30")
+	w := WorkedOn(plan.Work, a, "2026-11-25", time.UTC)
+	if w.Total != 2.5 || w.Since != 1.5 || w.Days["2026-11-30"] != 1.5 || len(w.Days) != 1 {
+		t.Errorf("worked = %+v", w)
+	}
+	if w.Steps[7] != 1 || w.Steps[8] != 1.5 {
+		t.Errorf("per step = %+v", w.Steps)
+	}
+}
+
+func TestWorkedDayFollowsTheTimezone(t *testing.T) {
+	// 23:30 UTC is already the next day in Paris.
+	w := WorkSession{Start: "2026-11-30T23:30:00Z", End: "2026-12-01T00:00:00Z"}
+	paris, err := time.LoadLocation("Europe/Paris")
+	if err != nil {
+		t.Skip("no timezone database")
+	}
+	if got := w.Day(paris); got != "2026-12-01" {
+		t.Errorf("day = %q", got)
+	}
+}
+
+func TestWorkSurvivesUndo(t *testing.T) {
+	s := open(t)
+	id, _ := s.AddProject(ProjectInput{Name: ptr("N7")})
+	put(t, s, sessionA, id, 0, "2026-11-30T08:00:00Z", "2026-11-30T09:00:00Z")
+	pid, err := s.AddProposal("rename", "", []Op{{Op: "update_project", Project: &Ref{ID: id}, Name: ptr("N7 bis")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(pid, []int{0}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UndoApply(pid); err != nil {
+		t.Fatal(err)
+	}
+	plan, _ := s.Plan("2026-11-30")
+	if len(plan.Work) != 1 || len(plan.Projects) != 1 || plan.Projects[0].Name != "N7" {
+		t.Errorf("after undo: %d sessions, projects %+v", len(plan.Work), plan.Projects)
+	}
+}
+
+func TestReusedProjectIDStartsWithoutOldHours(t *testing.T) {
+	s := open(t)
+	id, _ := s.AddProject(ProjectInput{Name: ptr("Old")})
+	put(t, s, sessionA, id, 0, "2026-11-30T08:00:00Z", "2026-11-30T09:00:00Z")
+	// Deleted for good (the closing was skipped): the id is free again.
+	if _, err := s.Forget(id); err != nil {
+		t.Fatal(err)
+	}
+	newID, _ := s.AddProject(ProjectInput{Name: ptr("New")})
+	if newID != id {
+		t.Skipf("the id was not reused (%d, %d): nothing to check", id, newID)
+	}
+	if plan, _ := s.Plan("2026-11-30"); WorkedOn(plan.Work, newID, "", time.UTC).Total != 0 {
+		t.Error("the new project inherited the hours of the deleted one")
+	}
+}
+
+func TestDeleteWithoutHoursIsImmediate(t *testing.T) {
+	s := open(t)
+	id, _ := s.AddProject(ProjectInput{Name: ptr("Nothing measured")})
+	_, closing, err := s.DeleteProject(id)
+	if err != nil || closing {
+		t.Fatalf("closing = %v, err = %v", closing, err)
+	}
+	if plan, _ := s.Plan("2026-11-30"); len(plan.Projects) != 0 {
+		t.Errorf("project still there: %+v", plan.Projects)
+	}
+}
+
+// The server's real database has the old schema (with the Focus column) and
+// real projects: opening it must keep them, and drop only the Focus name.
+func TestMigrationKeepsTheProjectsOfAnOldDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "project.db")
+	old, err := kitstore.Open(path, migrations[:len(migrations)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`INSERT INTO projects (id, name, created, focus, color) VALUES (7, 'IDM 2', '2026-11-01', 'IDM 2', '#eb6f92')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`INSERT INTO steps (project_id, title, position) VALUES (7, 'Metamodel', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`INSERT INTO measures (project_id, at, since, hours, steps) VALUES (7, '2026-11-20T10:00:00Z', '2026-11-01', 5, 3)`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatalf("the old database does not open: %v", err)
+	}
+	defer s.Close()
+	plan, err := s.Plan("2026-11-30")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Projects) != 1 || plan.Projects[0].Name != "IDM 2" || len(plan.Projects[0].Steps) != 1 || len(plan.Measures) != 1 || plan.Measures[0].Hours != 5 {
+		t.Fatalf("after the migration: %+v / %+v", plan.Projects, plan.Measures)
+	}
+	put(t, s, sessionA, 7, 0, "2026-11-30T08:00:00Z", "2026-11-30T09:00:00Z")
+}

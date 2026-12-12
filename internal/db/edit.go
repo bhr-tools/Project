@@ -26,7 +26,6 @@ type ProjectInput struct {
 	Weekly  *float64 `json:"weekly"` // 0 removes the rhythm
 	Left    *float64 `json:"left"`   // hours left, the whole project
 	Unsplit *float64 `json:"unsplit"`
-	Focus   *string  `json:"focus"`
 	Note    *string  `json:"note"`
 	Single  bool     `json:"single"` // creation only: a single task, its one step named after it
 }
@@ -50,6 +49,10 @@ func (e *editor) addProject(in ProjectInput) (int64, error) {
 		return 0, err
 	}
 	id, _ := res.LastInsertId()
+	// A project that was deleted for good may have left its id, and so its hours, behind.
+	if _, err := e.q.Exec(`DELETE FROM work_sessions WHERE project_id = ?`, id); err != nil {
+		return 0, err
+	}
 	if in.Single {
 		title := clean(*in.Name)
 		if _, err := e.q.Exec(`UPDATE projects SET single = 1 WHERE id = ?`, id); err != nil {
@@ -71,8 +74,8 @@ func (e *editor) addProject(in ProjectInput) (int64, error) {
 
 func (e *editor) project(id int64) (Project, error) {
 	var p Project
-	err := e.q.QueryRow(`SELECT id, name, coalesce(date, ''), weekly, step_hours, unsplit, focus, coalesce(closing, '') FROM projects WHERE id = ?`, id).
-		Scan(&p.ID, &p.Name, &p.Date, &p.Weekly, &p.StepHours, &p.Unsplit, &p.Focus, &p.Closing)
+	err := e.q.QueryRow(`SELECT id, name, coalesce(date, ''), weekly, step_hours, unsplit, coalesce(closing, '') FROM projects WHERE id = ?`, id).
+		Scan(&p.ID, &p.Name, &p.Date, &p.Weekly, &p.StepHours, &p.Unsplit, &p.Closing)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -124,11 +127,6 @@ func (e *editor) updateProject(id int64, in ProjectInput) error {
 			}
 		}
 		if _, err := e.q.Exec(`UPDATE projects SET weekly = ? WHERE id = ?`, *in.Weekly, id); err != nil {
-			return err
-		}
-	}
-	if in.Focus != nil {
-		if _, err := e.q.Exec(`UPDATE projects SET focus = ? WHERE id = ?`, clean(*in.Focus), id); err != nil {
 			return err
 		}
 	}

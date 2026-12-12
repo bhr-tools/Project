@@ -45,7 +45,7 @@ function alerts(s) {
       ? h('button', {
         type: 'button', class: 'button', title: 'Delete it without its last measure',
         onclick: async () => {
-          if (!await confirmDialog('Skip the closing', 'Delete this project without its last Focus measure and calibration line?', { okText: 'Delete' })) return;
+          if (!await confirmDialog('Skip the closing', 'Delete this project without its last measure and calibration line?', { okText: 'Delete' })) return;
           app.run(api.forgetProject(a.project_id), {
             undo: { label: 'Project deleted', run: () => api.restore(lastSnapshot) },
             done: (res) => { lastSnapshot = res.snapshot; },
@@ -177,8 +177,6 @@ function card(p) {
       h('span', { class: 'card-pace mono' }, pace(p.demand || 0))),
     h('div', { class: 'card-meta' }, projectMeta(p, s.today)),
     skipLine(p),
-    // Not linked to Focus: a quiet reminder (its hours cannot be measured).
-    !p.focus ? h('span', { class: 'no-focus', title: 'Its hours cannot be measured: give it its Focus name (Edit)' }, 'No Focus project') : null,
     pulled ? h('div', { class: 'pulled' }, icon('link'), `Pulled up by ${pulled.project.name}: ${pulled.step.title}`) : null,
     body,
     isMobile() && hasMore(p) ? h('button', {

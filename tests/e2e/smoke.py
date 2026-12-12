@@ -30,7 +30,10 @@ def day(n):
 
 def seed():
     # A finished project waiting to be closed.
-    old = call("POST", "/api/projects", {"name": "IDM 1", "focus": "IDM"})["id"]
+    old = call("POST", "/api/projects", {"name": "IDM 1"})["id"]
+    # Its hours come from the sessions app: one session makes it wait for its closing.
+    call("PUT", "/api/work-sessions/00000000-0000-4000-8000-000000000001",
+         {"project_id": old, "step_id": 0, "start": "2026-11-02T09:00:00Z", "end": "2026-11-02T11:00:00Z"})
     call("DELETE", f"/api/projects/{old}")
     ops = [
         {"op": "add_project", "ref": "fm", "name": "Formal methods", "date": day(46)},
@@ -41,7 +44,7 @@ def seed():
             {"ref": "fm4", "title": "TD 7, exercises 1–2"},
             {"ref": "fm5", "title": "Past exam 2024"}]},
         {"op": "set_left", "project": "fm", "left": 14, "unsplit": 6},
-        {"op": "add_project", "ref": "idm", "name": "IDM 2", "date": day(28), "focus": "IDM 2"},
+        {"op": "add_project", "ref": "idm", "name": "IDM 2", "date": day(28)},
         {"op": "add_steps", "project": "idm", "steps": [
             {"ref": "i1", "title": "Read the subject and the given metamodel"},
             {"ref": "i2", "title": "Write the Ecore metamodel", "waits_for": ["fm1"]},
@@ -70,7 +73,7 @@ def seed():
             {"title": "Draft the Nix flakes entry"}, {"title": "Screenshots for the flakes entry"}, {"title": "Publish the flakes entry"}]},
         {"op": "set_left", "project": "wip", "left": 4, "unsplit": 1},
         {"op": "add_project", "ref": "ru", "name": "Russian", "weekly": 2, "left": 10},
-        {"op": "calibration", "line": "Report writing: ≈ 0.3 × a first estimate (IDM 1: estimated 18 h, Focus 5 h)"},
+        {"op": "calibration", "line": "Report writing: ≈ 0.3 × a first estimate (IDM 1: estimated 18 h, worked 5 h)"},
     ]
     pid = call("POST", "/api/proposals", {"title": "First plan", "summary": "Split of the open projects.", "ops": ops})["id"]
     n = len(next(x for x in call("GET", "/api/state")["proposals"] if x["id"] == pid)["lines"])
@@ -83,7 +86,7 @@ def seed():
     call("PATCH", f"/api/steps/{first}", {"note": "Done when the 12 actions are placed in the phases. [[01-Projects/N7/IDM - Subject]]"})
     idm = next(p for p in ctx["projects"] if p["name"] == "IDM 2")
     call("POST", "/api/proposals", {"title": "IDM 2: next part", "summary": "Measured: 1.3 h per step. The report gets its steps.", "ops": [
-        {"op": "measure", "project": idm["id"], "since": day(-7), "hours": 6.5, "steps_done": 5, "why": "Frozen here: kept even if the Focus project is renamed."},
+        {"op": "measure", "project": idm["id"], "since": day(-7), "hours": 6.5, "steps_done": 5, "why": "Frozen here: kept even if the project is renamed."},
         {"op": "add_steps", "project": idm["id"], "steps": [{"title": "Report: metamodel part", "note": "Done when the class diagram is drawn and each class has its paragraph.", "why": "The metamodel is finished."}, {"title": "Report: transformations"}], "why": "The next part, in order."},
         {"op": "set_left", "project": idm["id"], "left": 26, "unsplit": 6, "why": "At the measured pace."},
     ]})
@@ -187,14 +190,12 @@ def main():
             expect(page.locator(".project-name")).to_have_text("Formal methods")
             # Another page: everything folded.
             expect(page.locator(".link-line")).to_have_count(0)
-            # A step done leaves the page (kept for /project); no Measured box,
-            # and a project without a Focus name says so, quietly.
+            # A step done leaves the page (kept for /project); no Measured box.
             done_title = step("Revise lecture 5").locator(".step-title").inner_text()
             step("Revise lecture 5").locator(".check").click()
             expect(page.locator(".steps .step-title", has_text=done_title)).to_have_count(0)
             expect(page.locator(".step.done")).to_have_count(0)
             expect(page.locator(".measure")).to_have_count(0)
-            expect(page.locator(".project .no-focus")).to_have_text("No Focus project")
             page.locator(".project-head .icon-button[aria-label='More']").click()
             expect(page.locator(".menu")).not_to_contain_text("Copy")
             page.keyboard.press("Escape")

@@ -66,6 +66,8 @@ func (a *API) Handler() http.Handler {
 	page("GET /api/state", a.state)
 	either("GET /api/context", a.context)
 	either("POST /api/proposals", a.addProposal)
+	// The sessions app sends the real hours here: it may record time, not change the plan.
+	either("PUT /api/work-sessions/{uuid}", a.putWorkSession)
 
 	page("POST /api/projects", a.addProject)
 	page("PATCH /api/projects/{id}", a.updateProject)
@@ -339,6 +341,27 @@ func (a *API) addProposal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
+}
+
+// PUT /api/work-sessions/{uuid}: records a period of work, or replaces the
+// one with the same uuid (a retry never counts twice).
+func (a *API) putWorkSession(w http.ResponseWriter, r *http.Request) {
+	in := db.WorkSession{UUID: r.PathValue("uuid")}
+	var body struct {
+		ProjectID int64  `json:"project_id"`
+		StepID    int64  `json:"step_id"`
+		Start     string `json:"start"`
+		End       string `json:"end"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	in.ProjectID, in.StepID, in.Start, in.End = body.ProjectID, body.StepID, body.Start, body.End
+	if err := a.store.PutWorkSession(in); err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (a *API) listProposals(w http.ResponseWriter, r *http.Request) {

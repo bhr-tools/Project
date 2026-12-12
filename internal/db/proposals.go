@@ -71,7 +71,6 @@ type Op struct {
 	Name      *string   `json:"name,omitempty"`
 	Date      *string   `json:"date,omitempty"`
 	Weekly    *float64  `json:"weekly,omitempty"`
-	Focus     *string   `json:"focus,omitempty"`
 	Left      *float64  `json:"left,omitempty"`
 	Unsplit   *float64  `json:"unsplit,omitempty"`
 	Title     *string   `json:"title,omitempty"`
@@ -465,7 +464,7 @@ func (e *editor) apply(ops []Op, chosen []int) error {
 		}
 		switch op.Op {
 		case "add_project":
-			id, err := e.addProject(ProjectInput{Name: op.Name, Date: op.Date, Weekly: op.Weekly, Focus: op.Focus, Left: op.Left, Unsplit: op.Unsplit})
+			id, err := e.addProject(ProjectInput{Name: op.Name, Date: op.Date, Weekly: op.Weekly, Left: op.Left, Unsplit: op.Unsplit})
 			if err != nil {
 				return wrap(i, err)
 			}
@@ -477,7 +476,7 @@ func (e *editor) apply(ops []Op, chosen []int) error {
 			if err != nil {
 				return err
 			}
-			if err := e.updateProject(id, ProjectInput{Name: op.Name, Date: op.Date, Weekly: op.Weekly, Focus: op.Focus, Left: op.Left, Unsplit: op.Unsplit}); err != nil {
+			if err := e.updateProject(id, ProjectInput{Name: op.Name, Date: op.Date, Weekly: op.Weekly, Left: op.Left, Unsplit: op.Unsplit}); err != nil {
 				return wrap(i, err)
 			}
 		case "set_left":

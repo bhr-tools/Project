@@ -1,6 +1,6 @@
 ---
 name: project
-description: Plan with Project (Ben's deadline app): bring all projects up to date, replan one or several projects from a plain request ("replanifie IDM", "TDL et PF sont liés", "je pars du 20 au 27"), link steps across projects, re-estimate what is left from the real hours measured in Focus (the work timer) and Claude's notebook, and close finished projects. Use when the user types /project (alone, with a project name, or with a request in plain words) or asks to replan, split or close projects of Project.
+description: Plan with Project (Ben's deadline app): bring all projects up to date, replan one or several projects from a plain request ("replanifie IDM", "TDL et PF sont liés", "je pars du 20 au 27"), link steps across projects, re-estimate what is left from the real hours worked (measured by the sessions timer on Ben's computer) and Claude's notebook, and close finished projects. Use when the user types /project (alone, with a project name, or with a request in plain words) or asks to replan, split or close projects of Project.
 ---
 
 # /project
@@ -23,38 +23,34 @@ Hours are a **trend**, to rank and spread the work, never a precise promise.
 Ben never edits hours himself and does not read the estimates: keep them
 honest and simple, and explain a change in one short `why`.
 
-## Focus: the measured hours
+## The real hours
 
-Focus is a separate app (a work timer: Pomodoro or stopwatch, from its web
-page, its phone app or the `focus` command line). Each session is recorded
-under a **project name**. A Project project is tied to it by the same name
-(the `focus` field, case ignored); the helper's `focus` command sums the
-sessions of that name since a day.
+The real hours come from the **sessions app** on Ben's computer (a timer he
+drives with keyboard shortcuts; `⌃⌥T` picks the step he works on). It sends
+each period of work to Project **with the ids of the project and of the
+step**, so there is no name to keep in step. They are in `context`:
 
-Why it matters to the user: Project only knows steps and one rough figure of
-hours. Focus brings the **real hours**, so each pass can turn "steps
-checked" into a pace (h per step) and correct the figure left. Without
-Focus, the hours stay a guess plus the user's checks, the notebook learns
-nothing about how long each kind of work really takes, and a closed project
-leaves no calibration. With it, the estimates follow how fast the user
-really works, so the projects are ranked by what they really ask.
+- per project: `worked_hours` (all of it), `worked_since` (since
+  `measure_since`: what the next measure freezes) and `worked_days` (per day
+  since `measure_since`);
+- per step: `worked_hours`, on open steps and on `done_steps`: how long a
+  step really took.
+
+Why it matters: Project only knows steps and one rough figure of hours. The
+real hours let each pass turn "steps checked" into a pace (h per step) and
+correct the figure left. Only time worked **on a chosen step** is counted
+for a project: time the timer measured without a step belongs to no project.
+Hours stay a trend, never a promise.
 
 What to do:
-- `add_project`: always give a `focus` name, the name the user starts
-  sessions with (short, stable, e.g. "IDM" rather than "IDM 2 — model
-  transformations"), and say it in your message so they use the same one.
-- An open project without a `focus` name: when you touch it, propose an
-  `update_project` with a name, or say in one line what measuring would
-  give. Only once per project, never as a reproach.
-- No Focus at all (`Missing ~/.config/focus/...`, or no sessions in any
-  project): plan from the checks and the files, and tell the user once, in
-  two lines, what Focus would bring and how to start (`focus login <url>`,
-  then sessions under the same project names).
+- No `worked_hours` on a project (0 or absent): plan from the checks and the
+  files, and say once, in one line, that Ben starts a step with `⌃⌥T` for
+  its hours to count.
+- Never ask Ben for a "name" to measure with: there is none any more.
 
 Helper: `python3 -I ~/.claude/skills/project/project.py`
 - `context` — the whole plan as JSON (ids included: use them in operations,
   never show them to Ben).
-- `focus "<Focus name>" <YYYY-MM-DD>` — Focus hours of that project since that day.
 - `propose <file.json>` — sends a proposal. It is checked at once (a dry run on
   the current plan): on an error, fix the file and send again.
 
@@ -80,7 +76,7 @@ Closings pending (`closing`) are always done, whatever Ben typed.
 
 1. **What was really done.** Compare the steps checked since the last
    measure (`done_steps`) and the open steps with what this computer
-   shows: files written, repo commits, hand-ins, notes, Focus hours. The
+   shows: files written, repo commits, hand-ins, notes, hours worked. The
    less you can check elsewhere, the more Ben's checks count.
    - An open step clearly done: `done_step` (`why` = what shows it). Never
      ask Ben to tick it in the app.
@@ -93,13 +89,13 @@ Closings pending (`closing`) are always done, whatever Ben typed.
    preparation, a step others wait for): ask Ben why, in one short
    question for all of them, before sending. His answer goes in the
    notebook (what he skips, what matters to him).
-3. **Measure** (if the project has a `focus` name): `focus` since
-   `measure_since`, then a `measure` operation. `steps_done` =
+3. **Measure** (if the project has `worked_since` above 0): a `measure`
+   operation with `hours` = `worked_since`. `steps_done` =
    `steps_done_since` **plus** the `done_step` operations of this
    proposal. If the last measure was taken on the `measure_since` day, its
    hours already cover part of that day: subtract them (compare its `at`
-   with the `days` of `focus`). A project without a Focus name has no
-   measure (see "Focus" above).
+   with `worked_days`). A project with no hours worked has no measure
+   (see "The real hours" above).
 4. **Look at the work** when you replan: read what defines it on this
    computer (subject, course files, notes, the repo, past exams). Ask Ben
    only what cannot be found.
@@ -147,11 +143,11 @@ does not read it). **Rewrite it whole at the end of every pass** with a
   notes (Ben runs `/project` at any time and never sorts anything): e.g.
   "exam revision, maths: one chapter (course + exercises) ≈ 1.5–2 h, one
   past exam ≈ 2.5 h with its correction — 3 projects, last 12/2026". A
-  Focus measure mixes kinds: share it out as best you can and keep ranges.
+  measure mixes kinds: share it out as best you can and keep ranges.
 - **What matters to Ben**: steps he deletes or skips, and why when he said
   so; steps that proved necessary.
 - **Corrections he gave** ("l'oral était plus long").
-- Projects closed: one line each (kind of work, estimate, real Focus hours,
+- Projects closed: one line each (kind of work, estimate, real hours worked,
   steps), folded into the kinds above once they agree.
 
 On the first pass, start it from the old calibration lines if the notebook
@@ -160,13 +156,11 @@ holds some.
 ## Closing a project
 
 For each project in `closing` (deleted in the app, waiting to be closed):
-- If it has a `focus` name: `focus "<name>" <measure_since>`. If the name
-  gives 0 h or looks wrong (Ben may have renamed it in Focus), ask him which
-  Focus name and period to read; if he does not know, skip the measure.
-- `measure` operation for that last period (hours, `steps_done` =
-  `steps_done_since`, `since` = `measure_since`).
+- `measure` operation for that last period if `worked_since` is above 0
+  (`hours` = `worked_since`, `steps_done` = `steps_done_since`, `since` =
+  `measure_since`). Without hours worked, skip the measure.
 - `close` operation with one self-contained `line`: the kind of work, the
-  period, the first estimate (`first_estimate`), the real Focus hours (all
+  period, the first estimate (`first_estimate`), the real hours worked (all
   `measures` plus this one), the steps done, h per step. Fold it into the
   notebook too.
 
@@ -192,8 +186,8 @@ earlier operation of the same proposal gave to what it creates.
 
 | op | fields |
 |---|---|
-| `add_project` | `ref`, `name`, `date` (YYYY-MM-DD) or `weekly` (h/week), `focus`, `left`, `unsplit` |
-| `update_project` | `project`, any of `name`, `date` ("" removes it), `weekly`, `focus` |
+| `add_project` | `ref`, `name`, `date` (YYYY-MM-DD) or `weekly` (h/week), `left`, `unsplit` |
+| `update_project` | `project`, any of `name`, `date` ("" removes it), `weekly` |
 | `set_left` | `project`, `left`, `unsplit` |
 | `add_steps` | `project`, `after` (a step; absent: at the end), `steps`: [{`ref`, `title`, `note`, `why`, `milestone`, `waits_for`: [steps]}] |
 | `update_step` | `step`, `title`, `milestone` ("" removes it) |
@@ -212,4 +206,3 @@ Every operation takes an optional `why`, shown to Ben under it.
 - `Missing ~/.config/project/server or token`: Ben creates a token in
   Project (Settings → Access for /project); the dialog gives the command that
   saves both.
-- `Missing ~/.config/focus/...`: `focus login https://focus.bhr-sys.com`.

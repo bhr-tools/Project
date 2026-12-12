@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""Helper of the /project skill: talks to Project and reads Focus.
+"""Helper of the /project skill: talks to Project.
 
   project.py context                 the plan, as JSON (GET /api/context)
   project.py propose FILE            sends a proposal (JSON file: title, summary, ops)
-  project.py focus NAME SINCE        Focus hours of the project NAME from SINCE (YYYY-MM-DD) to now
 
 Project: ~/.config/project/server and ~/.config/project/token (Settings →
-Access for /project). Focus: ~/.config/focus/server and token (focus login).
+Access for /project). The real hours are in the context (worked_hours, worked_since,
+worked_days): the sessions app sends them to Project.
 """
-import datetime
 import json
 import pathlib
 import sys
 import urllib.error
-import urllib.parse
 import urllib.request
 
 
@@ -46,31 +44,6 @@ def call(app, method, path, body=None):
         sys.exit(f"{app} answered {e.code}: {detail}")
 
 
-def focus_hours(name, since):
-    start = datetime.date.fromisoformat(since)
-    today = datetime.date.today()
-    total = 0.0
-    days = {}
-    y, m = start.year, start.month
-    while (y, m) <= (today.year, today.month):
-        data = call("focus", "GET", "/api/month?" + urllib.parse.urlencode({"year": y, "month": m}))
-        for day in data.get("days", []):
-            d = datetime.date.fromisoformat(day["date"])
-            if d < start or d > today:
-                continue
-            for seg in day.get("sessions") or []:
-                if seg.get("project_name", "").strip().lower() != name.strip().lower():
-                    continue
-                a = datetime.datetime.fromisoformat(seg["segment_start"].replace("Z", "+00:00"))
-                b = datetime.datetime.fromisoformat(seg["segment_end"].replace("Z", "+00:00"))
-                h = max(0.0, (b - a).total_seconds() / 3600)
-                total += h
-                days[day["date"]] = days.get(day["date"], 0) + h
-        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
-    return {"project": name, "since": since, "until": today.isoformat(), "hours": round(total, 2),
-            "days": {k: round(v, 2) for k, v in sorted(days.items())}}
-
-
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -80,8 +53,6 @@ def main():
     elif cmd == "propose" and len(sys.argv) == 3:
         body = json.loads(pathlib.Path(sys.argv[2]).read_text())
         print(json.dumps(call("project", "POST", "/api/proposals", body)))
-    elif cmd == "focus" and len(sys.argv) == 4:
-        print(json.dumps(focus_hours(sys.argv[2], sys.argv[3]), ensure_ascii=False, indent=1))
     else:
         sys.exit(__doc__)
 

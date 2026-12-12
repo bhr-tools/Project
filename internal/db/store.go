@@ -89,7 +89,7 @@ func dump(q querier, query string, args ...any) ([]map[string]any, error) {
 
 // The columns a snapshot may put back, per table.
 var snapshotColumns = map[string][]string{
-	"projects":      {"id", "name", "date", "weekly", "step_hours", "unsplit", "first_estimate", "focus", "note", "created", "closing", "single"},
+	"projects":      {"id", "name", "date", "weekly", "step_hours", "unsplit", "first_estimate", "note", "created", "closing", "single"},
 	"steps":         {"id", "project_id", "title", "position", "milestone", "done", "note"},
 	"links":         {"step_id", "waits_for"},
 	"measures":      {"id", "project_id", "at", "since", "hours", "steps"},
@@ -191,7 +191,7 @@ func (s *Store) DeleteStep(id int64) (snap Snapshot, err error) {
 	return snap, err
 }
 
-// DeleteProject deletes a project. One with a Focus name waits to be closed
+// DeleteProject deletes a project. One with work sessions waits to be closed
 // by /project (its last measure); closing reports that.
 func (s *Store) DeleteProject(id int64) (snap Snapshot, closing bool, err error) {
 	err = s.edit(func(e *editor) error {
@@ -199,7 +199,11 @@ func (s *Store) DeleteProject(id int64) (snap Snapshot, closing bool, err error)
 		if err != nil {
 			return err
 		}
-		if p.Focus != "" && p.Closing == "" {
+		var sessions int
+		if err := e.q.QueryRow(`SELECT count(*) FROM work_sessions WHERE project_id = ?`, id).Scan(&sessions); err != nil {
+			return err
+		}
+		if sessions > 0 && p.Closing == "" {
 			closing = true
 			_, err := e.q.Exec(`UPDATE projects SET closing = ? WHERE id = ?`, e.stamp, id)
 			return err

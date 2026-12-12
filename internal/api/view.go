@@ -27,7 +27,7 @@ type viewProject struct {
 	Target     string      `json:"target"` // dated: the day it aims to be done by (its date minus the target days)
 	Over       bool        `json:"over"`   // the target is passed: the date itself is aimed for
 	Weekly     float64     `json:"weekly"`
-	Focus      string      `json:"focus"`
+	Worked     float64     `json:"worked"` // the real hours, from the sessions app
 	Note       string      `json:"note"`
 	Closing    string      `json:"closing"`
 	Single     bool        `json:"single"`
@@ -203,7 +203,7 @@ func (a *API) view(now time.Time) (*view, error) {
 	}
 	byID := map[int64]viewProject{}
 	for _, p := range plan.Projects {
-		vp := viewProject{ID: p.ID, Name: p.Name, Date: p.Date, Weekly: p.Weekly, Focus: p.Focus, Note: p.Note, Closing: p.Closing, Single: p.Single, Color: p.Color,
+		vp := viewProject{ID: p.ID, Name: p.Name, Date: p.Date, Weekly: p.Weekly, Worked: round(db.WorkedOn(plan.Work, p.ID, "", time.UTC).Total), Note: p.Note, Closing: p.Closing, Single: p.Single, Color: p.Color,
 			Unsplit: p.Unsplit, Steps: []viewStep{}, Measure: lastMeasure[p.ID]}
 		if t, ok := target[p.ID]; ok {
 			vp.Target, vp.Over = t.String(), today > t

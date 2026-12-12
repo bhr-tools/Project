@@ -95,9 +95,6 @@ func describe(plan *Plan, ops []Op) []OpLine {
 			if op.Left != nil {
 				parts = append(parts, "≈ "+hours(*op.Left)+" left")
 			}
-			if op.Focus != nil && *op.Focus != "" {
-				parts = append(parts, "Focus: "+*op.Focus)
-			}
 			l.Text = strings.Join(parts, " · ")
 		case "update_project":
 			l.Kind = "Project"
@@ -114,9 +111,6 @@ func describe(plan *Plan, ops []Op) []OpLine {
 			}
 			if op.Weekly != nil {
 				parts = append(parts, hours(*op.Weekly)+" a week")
-			}
-			if op.Focus != nil {
-				parts = append(parts, "Focus: "+*op.Focus)
 			}
 			l.Project = pname(op.Project)
 			l.Text = strings.Join(parts, ", ")
@@ -219,7 +213,7 @@ func describe(plan *Plan, ops []Op) []OpLine {
 				per = fmt.Sprintf(": ≈ %s per step", hours(op.Hours/float64(op.StepsDone)))
 			}
 			l.Project = pname(op.Project)
-			l.Text = fmt.Sprintf("Since %s: %s in Focus, %d steps done%s", op.Since, hours(op.Hours), op.StepsDone, per)
+			l.Text = fmt.Sprintf("Since %s: %s worked, %d steps done%s", op.Since, hours(op.Hours), op.StepsDone, per)
 		case "calibration":
 			l.Kind = "Calibration"
 			l.Text = op.Line

@@ -50,7 +50,6 @@ export function openProjectDialog(p, mode = 'project') {
   date.input.name = 'date';
   const weekly = h('input', { class: 'input', type: 'number', name: 'weekly', min: 0, max: 100, step: 0.5, value: p?.weekly || '' });
   const left = h('input', { class: 'input', type: 'number', name: 'left', min: 0, step: 0.5, value: p ? Math.round((p.left ?? 0) * 10) / 10 : '' });
-  const focus = h('input', { class: 'input', name: 'focus', value: p?.focus || '', maxLength: 120, autocomplete: 'off', placeholder: 'e.g. Deepwork' });
 
   const nameField = field('Name', name);
   const kindField = h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Due'), kind);
@@ -59,7 +58,6 @@ export function openProjectDialog(p, mode = 'project') {
   // Hours by hand only for a single task: a project's hours are /project's.
   const leftField = field('Takes ≈ (hours)', left);
   const hoursRow = leftField;
-  const focusField = field('Name in Focus', focus, 'Optional: its hours are measured at each /project, then frozen here.');
   const type = p ? null : h('div', { class: 'segmented wide' }, [['project', 'Project'], ['task', 'Single task']].map(([k, label]) => h('button', {
     type: 'button', class: (k === 'task') === single ? 'active' : '',
     onclick: (e) => { for (const b of type.children) b.classList.toggle('active', b === e.currentTarget); single = k === 'task'; show(); name.focus(); },
@@ -72,7 +70,6 @@ export function openProjectDialog(p, mode = 'project') {
     dateRow.querySelector('.field-hint').textContent = single ? 'Optional: the day it is due.' : 'The day it is due. Ready the day before.';
     weeklyField.hidden = single || k !== 'weekly';
     hoursRow.hidden = !single;
-    focusField.hidden = single;
     modal?.el.querySelector('.modal-title') && (modal.el.querySelector('.modal-title').textContent = title());
   };
   const title = () => (p ? (single ? 'Edit the task' : 'Edit the project') : single ? 'New task' : 'New project');
@@ -98,13 +95,12 @@ export function openProjectDialog(p, mode = 'project') {
           body.date = '';
           body.weekly = k === 'weekly' ? num(weekly.value) || 0 : 0;
         }
-        body.focus = focus.value;
       }
       let undo = null;
       let id = p?.id;
       if (p) {
         // Undo puts back what it was: the date and the rhythm go together.
-        const was = { name: p.name, date: p.date || '', weekly: p.weekly || 0, focus: p.focus || '' };
+        const was = { name: p.name, date: p.date || '', weekly: p.weekly || 0 };
         if (body.left != null) was.left = p.left ?? 0;
         const changed = Object.keys(body).some((k) => String(body[k] ?? '') !== String(was[k] ?? ''));
         if (changed) undo = { label: single ? 'Task edited' : 'Project edited', run: () => api.updateProject(p.id, was) };
@@ -119,7 +115,7 @@ export function openProjectDialog(p, mode = 'project') {
     },
   },
   type ? h('div', { class: 'field' }, type) : null,
-  nameField, kindField, dateRow, weeklyField, hoursRow, focusField);
+  nameField, kindField, dateRow, weeklyField, hoursRow);
   modal = openModal({ title: title(), body: form, footer: actions(form, p ? 'Save' : 'Create', () => modal.close()) });
   show();
 }

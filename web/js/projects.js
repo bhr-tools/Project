@@ -1,6 +1,6 @@
 // Projects: the list on the side, and one project with its steps in order,
-// what each step waits for and what waits for it, its hours left and what
-// Focus measured.
+// what each step waits for and what waits for it, its hours left and the
+// hours really worked on it (sent by the sessions app).
 import { h, clear, icon, isMobile } from '/kit/js/dom.js';
 import { openMenu, openContextMenu, confirmDialog, toast } from '/kit/js/overlay.js';
 import { sortable } from '/kit/js/drag.js';
@@ -167,7 +167,7 @@ function projectPane(p) {
   if (p.closing) {
     return h('div', { class: 'project' },
       h('div', { class: 'project-head' }, h('h1', { class: 'project-name' }, p.name), h('span', { class: 'spacer' }), commandButton(updateCommand(p), 'Copy the command (c)')),
-      h('p', { class: 'muted' }, 'Deleted, waiting for its last Focus measure: run ', h('code', {}, '/project'), ' in Claude Code.'),
+      h('p', { class: 'muted' }, 'Deleted, waiting for its last measure: run ', h('code', {}, '/project'), ' in Claude Code.'),
       h('div', { class: 'actions' },
         h('button', {
           type: 'button', class: 'button',
@@ -187,12 +187,8 @@ function projectPane(p) {
     ...(dateFacts || [p.weekly ? ['Weekly', `${hours(p.weekly)} by Sunday`] : ['Date', 'none']]),
     ['Left', `≈ ${hours(p.left ?? 0)}`],
     ['Steps', `${openSteps.length} planned`],
-    p.focus ? ['Focus', p.focus] : null,
+    p.worked > 0 ? ['Worked', hours(p.worked)] : null,
   ].filter(Boolean);
-  // Not linked to Focus: a quiet reminder, a click opens Edit.
-  const noFocus = !p.focus && !p.single
-    ? h('button', { type: 'button', class: 'no-focus', title: 'Its hours cannot be measured: give it its Focus name', onclick: () => openProjectDialog(p) }, 'No Focus project')
-    : null;
 
   return h('div', { class: 'project' },
     h('div', { class: 'project-head' },
@@ -207,10 +203,10 @@ function projectPane(p) {
         onclick: (e) => openMenu(e.currentTarget, [
           p.single ? null : { label: 'Reset the steps', run: () => resetProject(p) },
           'separator',
-          { label: p.focus ? 'Delete (then closed by /project)' : 'Delete', danger: true, run: () => removeProject(p) },
+          { label: p.worked > 0 ? 'Delete (then closed by /project)' : 'Delete', danger: true, run: () => removeProject(p) },
         ].filter(Boolean)),
       }, icon('more'))),
-    h('div', { class: 'facts' }, facts.map(([k, v, cls]) => h('span', { class: cls }, `${k} `, h('strong', {}, v))), noFocus),
+    h('div', { class: 'facts' }, facts.map(([k, v, cls]) => h('span', { class: cls }, `${k} `, h('strong', {}, v)))),
     p.pulled_by && app.step(p.pulled_by) ? h('div', { class: 'pulled' }, icon('link'),
       `Pulled up by ${app.step(p.pulled_by).project.name}: ${app.step(p.pulled_by).step.title}`) : null,
 
@@ -344,8 +340,8 @@ async function resetProject(p) {
 }
 
 async function removeProject(p) {
-  const text = p.focus
-    ? `Delete “${p.name}”? It waits to be closed: the next /project takes its last Focus measure and writes its calibration line.`
+  const text = p.worked > 0
+    ? `Delete “${p.name}”? It waits to be closed: the next /project takes its last measure of the hours worked and writes its calibration line.`
     : `Delete “${p.name}” and its steps?`;
   if (!await confirmDialog('Delete the project', text, { okText: 'Delete' })) return;
   let snap = null;

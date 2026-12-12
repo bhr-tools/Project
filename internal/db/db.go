@@ -1,5 +1,5 @@
 // Package db keeps the projects, their steps, the links between steps, the
-// recurrences, the Focus measures and the proposals sent by /project, in one
+// recurrences, the measures, the work sessions and the proposals sent by /project, in one
 // SQLite file.
 package db
 
@@ -111,6 +111,19 @@ UPDATE projects SET color = CASE (SELECT count(*) FROM projects q WHERE q.id < p
 	reviewed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX removed_steps_project ON removed_steps(project_id);`,
+	// The real hours come from the sessions app, which sends each period of
+	// work with the project and step ids: no name to keep in step any more,
+	// so the Focus name goes. No foreign key on purpose: undoing a proposal
+	// empties and refills projects, which must not take the hours with it.
+	`CREATE TABLE work_sessions (
+	uuid TEXT PRIMARY KEY,
+	project_id INTEGER NOT NULL,
+	step_id INTEGER NOT NULL DEFAULT 0,
+	started TEXT NOT NULL,  -- RFC 3339, UTC
+	ended TEXT NOT NULL     -- RFC 3339, UTC
+);
+CREATE INDEX work_sessions_project ON work_sessions(project_id, started);
+ALTER TABLE projects DROP COLUMN focus;`,
 }
 
 // nextColor is the palette colour after the one of the last project created.
@@ -238,11 +251,6 @@ func checkLen(what, s string, max int) error {
 
 // checkInput checks the free texts of a project change.
 func checkInput(in ProjectInput) error {
-	if in.Focus != nil {
-		if err := checkLen("The Focus name", clean(*in.Focus), maxTitle); err != nil {
-			return err
-		}
-	}
 	if in.Note != nil {
 		return checkLen("The note", *in.Note, maxNote)
 	}

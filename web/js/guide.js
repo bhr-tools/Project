@@ -214,8 +214,8 @@ function todaySection() {
 }
 
 function projectSection() {
-  const fig = figure('0 0 520 172', '/project reads the plan, Focus and the files, then sends a proposal you review in the app', [
-    block(120, 0, 120, 32, 'box soft', 'Focus: hours') + block(280, 0, 120, 32, 'box soft', 'Course files, repo'),
+  const fig = figure('0 0 520 172', '/project reads the plan, the hours worked and the files, then sends a proposal you review in the app', [
+    block(120, 0, 120, 32, 'box soft', 'Sessions: hours') + block(280, 0, 120, 32, 'box soft', 'Course files, repo'),
     `<path d="M180 32 L220 70" class="flow" marker-end="url(#arrow)"/><path d="M340 32 L300 70" class="flow" marker-end="url(#arrow)"/>`,
     block(0, 72, 110, 40, 'box', 'Project') + block(180, 72, 160, 40, 'box run', '/project in Claude Code') + block(410, 72, 110, 40, 'box acc', 'Review'),
     `<path d="M110 92 H176" class="flow" marker-end="url(#arrow)"/>`,
@@ -228,7 +228,7 @@ function projectSection() {
   return section('project', '/project: the only planner',
     pair([
       p('The app has no AI. ', h('code', {}, '/project'), ' in Claude Code reads the plan, works with everything the computer knows, and sends a ', h('strong', {}, 'proposal'), '. The app checks it at once; you tick and apply it in Today → Review.'),
-      h('div', { class: 'g-cmd' }, h('code', {}, '/project'), h('span', {}, 'Brings everything up to date: closes the deleted projects, measures Focus, checks what was really done, asks about the steps you deleted, splits the projects with no step left.')),
+      h('div', { class: 'g-cmd' }, h('code', {}, '/project'), h('span', {}, 'Brings everything up to date: closes the deleted projects, measures the hours worked, checks what was really done, asks about the steps you deleted, splits the projects with no step left.')),
       h('div', { class: 'g-cmd' }, h('code', {}, '/project …'), h('span', {}, 'Followed by what you want, in plain French: "replanifie IDM", "TDL et le projet PF sont liés", "je pars du 20 au 27". One proposal, for one project or several.')),
     ], fig));
 }
@@ -245,8 +245,8 @@ function learnSection() {
   ].join(''));
   return section('learn', 'How /project learns',
     pair([
-      p('The app keeps, without showing them, what ', h('code', {}, '/project'), ' learns from: the steps you checked, the steps you deleted, the Focus hours, and Claude\'s notebook.'),
-      p('At each pass, Claude checks what was really done (files, repo, Focus) against your checks: the less it can see elsewhere, the more your checks count. It asks why when a deleted step looked important. Then it rewrites its notebook: how long each kind of work takes you, and which steps matter.'),
+      p('The app keeps, without showing them, what ', h('code', {}, '/project'), ' learns from: the steps you checked, the steps you deleted, the hours worked (sent by your sessions timer), and Claude\'s notebook.'),
+      p('At each pass, Claude checks what was really done (files, repo, hours worked) against your checks: the less it can see elsewhere, the more your checks count. It asks why when a deleted step looked important. Then it rewrites its notebook: how long each kind of work takes you, and which steps matter.'),
       p('The hours are a trend, to rank and spread the work, never a promise. You do not edit them: if one feels wrong, tell ', h('code', {}, '/project'), '.'),
     ], fig));
 }

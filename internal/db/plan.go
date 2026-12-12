@@ -16,7 +16,6 @@ type Project struct {
 	StepHours     float64  `json:"step_hours"`
 	Unsplit       float64  `json:"unsplit"`
 	FirstEstimate *float64 `json:"first_estimate"`
-	Focus         string   `json:"focus"`
 	Note          string   `json:"note"`
 	Created       string   `json:"created"`
 	Closing       string   `json:"closing"` // deleted, waiting for its last measure
@@ -37,7 +36,7 @@ type Step struct {
 	WaitsFor  []int64 `json:"waits_for"`
 }
 
-// Measure is a reading of Focus, frozen when it was taken.
+// Measure is a reading of the real hours, frozen when it was taken.
 type Measure struct {
 	ID        int64   `json:"id"`
 	ProjectID int64   `json:"project_id"`
@@ -60,11 +59,12 @@ type Recurrence struct {
 
 // Plan is everything at once.
 type Plan struct {
-	Projects    []Project    `json:"projects"`
-	Measures    []Measure    `json:"measures"`
-	Recurrences []Recurrence `json:"recurrences"`
-	Calibration string       `json:"calibration"`
-	Removed     []Removed    `json:"removed"` // steps deleted in the app, not yet seen by /project
+	Projects    []Project     `json:"projects"`
+	Measures    []Measure     `json:"measures"`
+	Work        []WorkSession `json:"-"` // the real hours, summed by the callers that need them
+	Recurrences []Recurrence  `json:"recurrences"`
+	Calibration string        `json:"calibration"`
+	Removed     []Removed     `json:"removed"` // steps deleted in the app, not yet seen by /project
 }
 
 // Removed is a step Ben deleted in the app (kind deleted) or that went with
@@ -79,13 +79,16 @@ type Removed struct {
 
 // Plan reads everything. Completions are kept from since on.
 func (s *Store) Plan(since string) (*Plan, error) {
-	p := &Plan{Projects: []Project{}, Measures: []Measure{}, Recurrences: []Recurrence{}}
+	p := &Plan{Projects: []Project{}, Measures: []Measure{}, Work: []WorkSession{}, Recurrences: []Recurrence{}}
 	err := s.tx(func(tx *sql.Tx) error {
 		var err error
 		if p.Projects, err = readProjects(tx); err != nil {
 			return err
 		}
 		if p.Measures, err = readMeasures(tx); err != nil {
+			return err
+		}
+		if p.Work, err = readWork(tx); err != nil {
 			return err
 		}
 		if p.Recurrences, err = readRecurrences(tx, since); err != nil {
@@ -117,7 +120,7 @@ func readRemoved(q querier) ([]Removed, error) {
 }
 
 func readProjects(q querier) ([]Project, error) {
-	rows, err := q.Query(`SELECT id, name, coalesce(date, ''), weekly, step_hours, unsplit, first_estimate, focus, note, created, coalesce(closing, ''), single, color
+	rows, err := q.Query(`SELECT id, name, coalesce(date, ''), weekly, step_hours, unsplit, first_estimate, note, created, coalesce(closing, ''), single, color
 		FROM projects ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -127,7 +130,7 @@ func readProjects(q querier) ([]Project, error) {
 	for rows.Next() {
 		var p Project
 		var first sql.NullFloat64
-		if err := rows.Scan(&p.ID, &p.Name, &p.Date, &p.Weekly, &p.StepHours, &p.Unsplit, &first, &p.Focus, &p.Note, &p.Created, &p.Closing, &p.Single, &p.Color); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Date, &p.Weekly, &p.StepHours, &p.Unsplit, &first, &p.Note, &p.Created, &p.Closing, &p.Single, &p.Color); err != nil {
 			rows.Close()
 			return nil, err
 		}

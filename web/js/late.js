@@ -91,7 +91,7 @@ function stepDone(item) {
   });
 }
 
-/** The project is over: deleted, or waiting for /project to close it (Focus). */
+/** The project is over: deleted, or waiting for /project to close it. */
 function remove(item, p) {
   let snap = null;
   app.run(api.deleteProject(item.project_id), {
