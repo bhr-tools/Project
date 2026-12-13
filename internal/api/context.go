@@ -31,6 +31,7 @@ type ctxLink struct {
 type ctxProject struct {
 	ID            int64        `json:"id"`
 	Name          string       `json:"name"`
+	Color         string       `json:"color,omitempty"` // the project's colour in the app (kit palette), for the sessions app
 	Date          string       `json:"date,omitempty"`
 	Target        string       `json:"target,omitempty"`        // what its demand aims for: target_days before the date
 	TargetPassed  bool         `json:"target_passed,omitempty"` // then it aims for the date itself
@@ -134,7 +135,7 @@ func (a *API) context(w http.ResponseWriter, r *http.Request) {
 	out := contextOut{Today: v.Today, TargetDays: v.TargetDays, Pace: v.Total, Projects: []ctxProject{}, Closing: []ctxProject{}, Recurrences: []ctxRecurrence{},
 		Notebook: plan.Calibration, Proposals: []string{}, Ops: db.OpKinds}
 	for _, p := range plan.Projects {
-		cp := ctxProject{ID: p.ID, Name: p.Name, Date: p.Date, Weekly: p.Weekly, Note: p.Note, Unsplit: p.Unsplit,
+		cp := ctxProject{ID: p.ID, Name: p.Name, Color: p.Color, Date: p.Date, Weekly: p.Weekly, Note: p.Note, Unsplit: p.Unsplit,
 			HoursPerStep: p.StepHours, Demand: demand[p.ID], FirstEstimate: p.FirstEstimate, Created: p.Created, Closing: p.Closing, Single: p.Single,
 			Steps: []ctxStep{}, Measures: measures[p.ID], Target: aims[p.ID].Target, TargetPassed: aims[p.ID].Over}
 		cp.MeasureSince = p.Created[:min(10, len(p.Created))]

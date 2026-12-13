@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/bhr-tools/kit/palette"
 	"github.com/bhr-tools/project/internal/db"
 )
 
@@ -86,6 +88,7 @@ func TestWorkSessionsThroughTheTokenReachTheContext(t *testing.T) {
 	var ctx struct {
 		Projects []struct {
 			Name        string             `json:"name"`
+			Color       string             `json:"color"`
 			Worked      float64            `json:"worked_hours"`
 			WorkedSince float64            `json:"worked_since"`
 			WorkedDays  map[string]float64 `json:"worked_days"`
@@ -100,6 +103,10 @@ func TestWorkSessionsThroughTheTokenReachTheContext(t *testing.T) {
 	p := ctx.Projects[0]
 	if p.Worked != 2 || p.WorkedSince != 2 || p.WorkedDays["2026-12-12"] != 2 || p.Steps[0].Worked != 2 {
 		t.Errorf("context hours = %+v", p)
+	}
+	// The sessions app paints each project in its own colour: the context must carry the one the app shows.
+	if !slices.Contains(palette.Colors, p.Color) {
+		t.Errorf("context colour = %q, want one of the kit palette", p.Color)
 	}
 	if rec := send(token, "dddddddd-0000", `{"start":"2026-12-12T09:00:00Z","end":"2026-12-12T10:00:00Z"}`); rec.Code != http.StatusBadRequest && rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("no project: %d, want a 400", rec.Code)
