@@ -256,7 +256,8 @@ func (a *API) unlink(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) saveSettings(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		TargetDays *int `json:"target_days"`
+		TargetDays *int             `json:"target_days"`
+		Periods    *[]db.PacePeriod `json:"periods"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -264,6 +265,9 @@ func (a *API) saveSettings(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if in.TargetDays != nil {
 		err = a.store.SetTargetDays(*in.TargetDays)
+	}
+	if err == nil && in.Periods != nil {
+		err = a.store.SetPacePeriods(*in.Periods)
 	}
 	a.done(w, r, err, nil)
 }

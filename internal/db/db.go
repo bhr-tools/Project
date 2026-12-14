@@ -5,6 +5,7 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -172,6 +173,69 @@ func (s *Store) Setting(key string) (string, error) {
 func (s *Store) SetSetting(key, value string) error {
 	_, err := s.db.Exec(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
 	return err
+}
+
+// PacePeriodsKey holds the periods tried on the pace chart (Deadlines): a
+// JSON list, the same on every device. They never change the plan.
+const PacePeriodsKey = "pace_periods"
+
+// PacePeriod is a period where the pace is set by hand (holidays at 2 h/day).
+type PacePeriod struct {
+	Label string  `json:"label"`
+	From  string  `json:"from"`
+	To    string  `json:"to"`
+	Rate  float64 `json:"rate"`
+	Shown bool    `json:"shown"`
+}
+
+// PacePeriods lists them, those already over left out.
+func (s *Store) PacePeriods() ([]PacePeriod, error) {
+	out := []PacePeriod{}
+	v, err := s.Setting(PacePeriodsKey)
+	if err != nil || v == "" {
+		return out, err
+	}
+	var all []PacePeriod
+	if json.Unmarshal([]byte(v), &all) != nil {
+		return out, nil
+	}
+	today := s.today()
+	for _, p := range all {
+		if p.To >= today {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// SetPacePeriods replaces the list.
+func (s *Store) SetPacePeriods(list []PacePeriod) error {
+	if len(list) > 50 {
+		return invalid("At most 50 periods")
+	}
+	for i, p := range list {
+		from, err1 := time.Parse(time.DateOnly, p.From)
+		to, err2 := time.Parse(time.DateOnly, p.To)
+		if err1 != nil || err2 != nil || to.Before(from) {
+			return invalid("A period goes from a first day to a last day")
+		}
+		if p.Rate < 0 || p.Rate > 24 {
+			return invalid("A period has 0 to 24 h a day")
+		}
+		label := strings.TrimSpace(p.Label)
+		if len([]rune(label)) > 40 {
+			label = string([]rune(label)[:40])
+		}
+		list[i].Label = label
+	}
+	if list == nil {
+		list = []PacePeriod{}
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	return s.SetSetting(PacePeriodsKey, string(b))
 }
 
 // TargetDaysKey holds how many days before its date a project aims to be

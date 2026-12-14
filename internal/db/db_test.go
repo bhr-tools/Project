@@ -497,3 +497,38 @@ func TestDoneStepAndNotebook(t *testing.T) {
 		t.Fatalf("after undo: done %q notebook %q", plan.Projects[0].Steps[0].Done, plan.Calibration)
 	}
 }
+
+// The periods tried on the pace chart are kept on the server (the same on
+// every device); those over are left out, bad ones refused.
+func TestPacePeriods(t *testing.T) {
+	s := open(t)
+	if got, err := s.PacePeriods(); err != nil || len(got) != 0 {
+		t.Fatalf("empty: %v %v", got, err)
+	}
+	list := []PacePeriod{
+		{Label: " Holidays ", From: "2026-12-20", To: "2026-12-27", Rate: 2, Shown: true},
+		{Label: "Old", From: "2026-11-01", To: "2026-11-10", Rate: 1},
+	}
+	if err := s.SetPacePeriods(list); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.PacePeriods()
+	if err != nil || len(got) != 1 || got[0].Label != "Holidays" || got[0].Rate != 2 || !got[0].Shown {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	for _, bad := range []PacePeriod{
+		{From: "2026-12-27", To: "2026-12-20"},
+		{From: "2026-12-20", To: "2026-12-27", Rate: 25},
+		{From: "soon", To: "2026-12-27"},
+	} {
+		if err := s.SetPacePeriods([]PacePeriod{bad}); err == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
+	if err := s.SetPacePeriods(nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.PacePeriods(); len(got) != 0 {
+		t.Fatalf("not cleared: %+v", got)
+	}
+}

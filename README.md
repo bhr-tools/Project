@@ -51,7 +51,7 @@ date) and the smoothest pace that keeps it, in periods whose h/day only goes
 down. A period can be tried at a pace of one's own (holidays at 2 h/day):
 the other days are worked out again around it. Each period is shown or
 hidden to compare (two that overlap are never shown together); they stay
-on the device and never change the plan. Each step of the staircase
+on the server (the same on every device) and never change the plan. Each step of the staircase
 carries the marks of the dates that make it: a project's date (filled) or
 a milestone (hollow), in the project's colour.
 

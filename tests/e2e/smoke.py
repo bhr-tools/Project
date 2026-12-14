@@ -283,9 +283,18 @@ def main():
             expect(page.locator(".pace-chart .band")).to_have_count(1)
             page.locator(".pace-period", has_text="Holidays").get_by_role("button", name="Hide the period").click()
             expect(page.locator(".pace-chart .band")).to_have_count(0)
+            # Periods are kept on the server: the same on every device.
+            page.wait_for_function("async () => (await (await fetch('/api/state')).json()).periods.every((p) => !p.shown)")
+            assert [p["label"] for p in call("GET", "/api/state")["periods"]] == ["Holidays", "Half"]
             for _ in range(2):
                 page.get_by_role("button", name="Remove the period").first.click()
             expect(page.locator(".pace-period")).to_have_count(0)
+            # u gives back the last one removed.
+            page.keyboard.press("u")
+            expect(page.locator(".pace-period")).to_have_count(1)
+            page.get_by_role("button", name="Remove the period").first.click()
+            expect(page.locator(".pace-period")).to_have_count(0)
+            page.wait_for_function("async () => (await (await fetch('/api/state')).json()).periods.length === 0")
             page.keyboard.press("4")
             expect(page.locator("path.link")).to_have_count(9)  # the links of the step checked above are gone
             shot(page, "d09-links")
@@ -416,11 +425,14 @@ def main():
         expect(page.locator(".step-note")).to_have_count(1)
         shot(page, "m03-project")
         expect(page.locator(".back-link")).to_have_count(0)  # the tab bar is the exit
-        page.locator(".tabbar .tab", has_text="Deadlines").click()
-        shot(page, "m04-deadlines")
-        page.locator(".tabbar .tab", has_text="Links").click()
-        page.wait_for_timeout(200)
-        shot(page, "m05-links")
+        # Two tabs on a phone: Deadlines, Links and the Guide are for a big
+        # screen; a link to one of them opens Today.
+        expect(page.locator(".tabbar .tab")).to_have_text(["Today", "Projects"])
+        page.goto(BASE + "/#deadlines")
+        expect(page.locator(".card").first).to_be_visible()
+        assert page.evaluate("location.hash") == "#today"
+        expect(page.locator(".tabbar .tab.active")).to_have_text("Today")
+        shot(page, "m04-tabs")
         ctx.close()
 
         # A date passed: the app shows only the dates to settle.

@@ -3,7 +3,7 @@ module github.com/bhr-tools/project
 go 1.26.0
 
 require (
-	github.com/bhr-tools/kit v0.1.31
+	github.com/bhr-tools/kit v0.1.34
 	modernc.org/sqlite v1.62.0 // indirect
 )
 

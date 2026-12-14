@@ -47,6 +47,9 @@ const VIEWS = [
   { id: 'links', label: 'Links', icon: 'link' },
   { id: 'guide', label: 'Guide', icon: 'book' },
 ];
+// A phone keeps the views of each morning (Ben, 12-14): Deadlines, Links and
+// the Guide are made for a big screen.
+const PHONE_VIEWS = ['today', 'projects'];
 
 const $ = (id) => document.getElementById(id);
 
@@ -149,6 +152,10 @@ function render() {
     renderLate($('view'));
     return;
   }
+  if (isMobile() && !PHONE_VIEWS.includes(app.view)) {
+    app.view = 'today';
+    history.replaceState(null, '', '#today');
+  }
   // Header: tabs (desktop), the alerts count, settings, lock.
   clear($('tabs'), VIEWS.map((v, i) => h('button', {
     type: 'button', class: ['tab', app.view === v.id && 'active'], title: `${v.label} (${displayKey(String(i + 1))})`,
@@ -191,7 +198,7 @@ function keyTable() {
 async function start() {
   readHash();
   window.addEventListener('hashchange', () => { readHash(); render(); });
-  bar = tabBar($('tabbar'), VIEWS, { onSelect: (id) => app.go(id) });
+  bar = tabBar($('tabbar'), VIEWS.filter((v) => PHONE_VIEWS.includes(v.id)), { onSelect: (id) => app.go(id) });
   $('settings').append(icon('settings'));
   $('settings').onclick = () => openSettings();
   $('fab').append(icon('plus'));

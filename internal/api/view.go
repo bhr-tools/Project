@@ -74,6 +74,7 @@ type view struct {
 	Today       string          `json:"today"`
 	Weekday     int             `json:"weekday"`
 	TargetDays  int             `json:"target_days"`
+	Periods     []db.PacePeriod `json:"periods"`
 	Dated       float64         `json:"dated"`
 	Weekly      float64         `json:"weekly"`
 	Total       float64         `json:"total"`
@@ -133,6 +134,10 @@ func (a *API) view(now time.Time) (*view, error) {
 	if err != nil {
 		return nil, err
 	}
+	periods, err := a.store.PacePeriods()
+	if err != nil {
+		return nil, err
+	}
 	// A dated project aims for its target, some days before its date; once
 	// the target is passed, for the date itself. A milestone gets the same
 	// margin.
@@ -182,7 +187,7 @@ func (a *API) view(now time.Time) (*view, error) {
 	}
 
 	v := &view{
-		Today: today.String(), Weekday: today.Weekday(), TargetDays: targetDays,
+		Today: today.String(), Weekday: today.Weekday(), TargetDays: targetDays, Periods: periods,
 		Dated: round(out.Dated), Weekly: round(out.Weekly), Total: round(out.Total), Through: out.Through, SkipTotal: round(out.SkipTotal), Due: out.Due,
 		Projects: []viewProject{}, Closing: []viewProject{}, TodayItems: []todayItem{}, Alerts: []alert{}, Late: []lateItem{},
 		Recurrences: plan.Recurrences, Proposals: proposals,

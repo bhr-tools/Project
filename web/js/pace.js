@@ -3,28 +3,46 @@
 // Simulations: periods where you set the h/day yourself (holidays at 2 h/day);
 // the pace of the other days is worked out again around them. Each period is
 // shown or hidden, to compare without deleting it; two periods that overlap
-// are never shown together. Periods are a try, kept on this device only:
-// they never change the plan.
+// are never shown together. Periods are a try, kept on the server (the same
+// on every device): they never change the plan.
 import { h, icon } from '/kit/js/dom.js';
 import { dateField } from '/kit/js/datefield.js';
 import { app } from './app.js';
+import { api } from './api.js';
 import { hours, pace, dateLabel, daysBetween, parseDay, monthName, plural } from './util.js';
 
+// Where periods were kept before they moved to the server: sent once.
 const KEY = 'project.pace.periods';
 
 function loadPeriods(today) {
-  if (!app.ui.periods) {
-    try { app.ui.periods = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { app.ui.periods = []; }
-  }
+  moveLocalPeriods();
   // A period over is dropped.
-  app.ui.periods = app.ui.periods.filter((p) => p && p.to >= today && p.from <= p.to && p.rate >= 0);
-  return app.ui.periods;
+  return (app.state.periods || []).filter((p) => p && p.to >= today && p.from <= p.to && p.rate >= 0);
 }
 
-function savePeriods(list) {
-  app.ui.periods = list;
-  try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* private window: kept for this visit */ }
-  app.setState(app.state);
+/** Periods tried on this device before: sent to the server, once. */
+function moveLocalPeriods() {
+  let local = null;
+  try { local = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { /* unreadable: dropped */ }
+  if (!Array.isArray(local) || app.offline) return;
+  try { localStorage.removeItem(KEY); } catch { /* private window */ }
+  const today = app.state.today;
+  const keep = local.filter((p) => p && p.to >= today && p.from <= p.to && p.rate >= 0)
+    .map((p) => ({ label: p.label || '', from: p.from, to: p.to, rate: p.rate, shown: p.shown !== false }));
+  if (!keep.length) return;
+  const have = new Set((app.state.periods || []).map((p) => `${p.from}|${p.to}|${p.rate}`));
+  const added = keep.filter((p) => !have.has(`${p.from}|${p.to}|${p.rate}`));
+  if (added.length) app.run(api.saveSettings({ periods: [...(app.state.periods || []), ...added] }));
+}
+
+/** Saves the list (drawn at once); u gives back the one before. */
+function savePeriods(list, label) {
+  const before = app.state.periods || [];
+  app.setState({ ...app.state, periods: list });
+  app.run(api.saveSettings({ periods: list }), {
+    undo: { label, run: () => api.saveSettings({ periods: before }) },
+    failed: 'Period not saved',
+  }).then((res) => { if (!res) app.setState({ ...app.state, periods: before }); });
 }
 
 const shown = (p) => p.shown !== false;
@@ -36,7 +54,7 @@ function toggle(periods, period) {
   savePeriods(periods.map((p) => {
     if (p === period) return { ...p, shown: on };
     return on && shown(p) && overlap(p, period) ? { ...p, shown: false } : p;
-  }));
+  }), on ? 'Period shown' : 'Period hidden');
 }
 
 const addDays = (day, n) => {
@@ -284,7 +302,7 @@ function periodList(s, periods) {
         h('span', { class: 'mono pace-rate' }, pace(p.rate)),
         h('button', {
           type: 'button', class: 'icon-button pace-remove', title: 'Remove the period', attrs: { 'aria-label': 'Remove the period' },
-          onclick: () => savePeriods(periods.filter((q) => q !== p)),
+          onclick: () => savePeriods(periods.filter((q) => q !== p), 'Period removed'),
         }, icon('close')));
     })));
 }
@@ -304,7 +322,7 @@ function periodForm(s, periods) {
     if (t < s.today) { error.textContent = 'This period is over.'; return; }
     // A new period is shown; the ones it overlaps are hidden.
     const added = { from: f < s.today ? s.today : f, to: t, rate: r, label: label.value.trim(), shown: true };
-    savePeriods([...periods.map((p) => (shown(p) && overlap(p, added) ? { ...p, shown: false } : p)), added]);
+    savePeriods([...periods.map((p) => (shown(p) && overlap(p, added) ? { ...p, shown: false } : p)), added], 'Period added');
   };
   return h('form', { class: 'pace-form', onsubmit: (e) => { e.preventDefault(); add(); } },
     h('span', { class: 'pace-form-title' }, 'Try a pace'),
