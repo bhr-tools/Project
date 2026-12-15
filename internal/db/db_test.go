@@ -1,6 +1,7 @@
 package db
 
 import (
+	"slices"
 	"database/sql"
 	"encoding/json"
 	"os"
@@ -575,5 +576,29 @@ func TestApplyNew(t *testing.T) {
 	}
 	if plan, _ := s.Plan("2026-12-15"); len(plan.Projects) != 1 || plan.Projects[0].Color == "" {
 		t.Errorf("after undo: %+v", plan.Projects)
+	}
+}
+
+// A column added to a table must be added to snapshotColumns too, or Undo
+// loses it (the project colours were lost this way).
+func TestSnapshotColumns(t *testing.T) {
+	s := open(t)
+	for table, cols := range snapshotColumns {
+		rows, err := s.db.Query(`SELECT name FROM pragma_table_info(?)`, table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var have []string
+		for rows.Next() {
+			var c string
+			rows.Scan(&c)
+			have = append(have, c)
+		}
+		rows.Close()
+		for _, c := range have {
+			if !slices.Contains(cols, c) {
+				t.Errorf("%s.%s is not in snapshotColumns", table, c)
+			}
+		}
 	}
 }
