@@ -187,30 +187,44 @@ func needs(ops []Op) [][]int {
 	return out
 }
 
-// AddProposal checks a proposal (a dry run on the plan as it is) and keeps it.
-func (s *Store) AddProposal(title, summary string, ops []Op) (int64, error) {
-	title = clean(title)
-	if title == "" {
-		return 0, invalid("A proposal needs a title")
+// CheckProposal is a dry run of a proposal on the plan as it is: /project
+// checks its operations before it shows them to Ben, and nothing is kept.
+func (s *Store) CheckProposal(title string, ops []Op) error {
+	if clean(title) == "" {
+		return invalid("A proposal needs a title")
 	}
 	if len(ops) == 0 {
-		return 0, invalid("A proposal needs at least one operation")
+		return invalid("A proposal needs at least one operation")
 	}
 	ops = normalize(ops)
-	all := make([]int, len(ops))
-	for i := range all {
-		all[i] = i
-	}
 	errDry := errors.New("dry run")
 	err := s.edit(func(e *editor) error {
-		if err := e.apply(ops, all); err != nil {
+		if err := e.apply(ops, allOps(ops)); err != nil {
 			return err
 		}
 		return errDry
 	})
-	if !errors.Is(err, errDry) {
+	if errors.Is(err, errDry) {
+		return nil
+	}
+	return err
+}
+
+func allOps(ops []Op) []int {
+	all := make([]int, len(ops))
+	for i := range all {
+		all[i] = i
+	}
+	return all
+}
+
+// AddProposal checks a proposal (a dry run on the plan as it is) and keeps it.
+func (s *Store) AddProposal(title, summary string, ops []Op) (int64, error) {
+	if err := s.CheckProposal(title, ops); err != nil {
 		return 0, err
 	}
+	title = clean(title)
+	ops = normalize(ops)
 	raw, _ := json.Marshal(ops)
 	res, err := s.db.Exec(`INSERT INTO proposals (created, title, summary, ops) VALUES (?, ?, ?, ?)`, s.stamp(), title, strings.TrimSpace(summary), string(raw))
 	if err != nil {
@@ -311,6 +325,20 @@ func (s *Store) Apply(id int64, chosen []int) error {
 		_, err = e.q.Exec(`UPDATE proposals SET status = 'applied', applied = ?, before = ? WHERE id = ?`, string(c), string(b), id)
 		return err
 	})
+}
+
+// ApplyNew keeps a proposal Ben agreed to in Claude Code and applies all of
+// it at once; it stays undoable (UndoApply) like one applied in the app.
+func (s *Store) ApplyNew(title, summary string, ops []Op) (int64, error) {
+	id, err := s.AddProposal(title, summary, ops)
+	if err != nil {
+		return 0, err
+	}
+	if err := s.Apply(id, allOps(normalize(ops))); err != nil {
+		_ = s.Dismiss(id)
+		return 0, err
+	}
+	return id, nil
 }
 
 // Dismiss closes a proposal without applying it.

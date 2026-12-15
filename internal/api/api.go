@@ -90,7 +90,7 @@ func (a *API) Handler() http.Handler {
 	page("GET /api/proposals", a.listProposals)
 	page("POST /api/proposals/{id}/apply", a.applyProposal)
 	page("POST /api/proposals/{id}/dismiss", a.dismissProposal)
-	page("POST /api/proposals/{id}/undo", a.undoProposal)
+	either("POST /api/proposals/{id}/undo", a.undoProposal)
 
 	page("PATCH /api/settings", a.saveSettings)
 
@@ -337,7 +337,21 @@ func (a *API) addProposal(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	id, err := a.store.AddProposal(in.Title, in.Summary, in.Ops)
+	// ?mode=check: a dry run, nothing kept. ?mode=apply: Ben agreed in
+	// Claude Code, so it is applied at once (undoable). Else it waits in Review.
+	var id int64
+	var err error
+	switch r.URL.Query().Get("mode") {
+	case "check":
+		if err = a.store.CheckProposal(in.Title, in.Ops); err == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+			return
+		}
+	case "apply":
+		id, err = a.store.ApplyNew(in.Title, in.Summary, in.Ops)
+	default:
+		id, err = a.store.AddProposal(in.Title, in.Summary, in.Ops)
+	}
 	if err != nil {
 		fail(w, r, err)
 		return

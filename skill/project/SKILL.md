@@ -14,8 +14,9 @@ and up to the date itself once `target_passed`. A milestone gets the same
 margin. A date in the past blocks the app until Ben moves or removes it:
 never propose one. This skill is the only planner: it reads the plan, works
 with everything this computer knows (course files, subjects, notes, repos,
-the conversation), and sends a **proposal** that Ben ticks and applies in the
-app. It never changes the plan directly.
+the conversation), shows Ben a **proposal in the chat**, and applies it in
+the app once he agrees. Ben never reviews it in the app: he judges the idea
+of the changes, not each step and link.
 
 **What Ben wants from it** (2026-12-11): the app confirms his priorities and
 shows his deadlines ahead of time; his way of working must not depend on it.
@@ -55,8 +56,12 @@ Helper: `python3 -I ~/.claude/skills/project/project.py`
 - `context` — the whole plan as JSON (ids included: use them in operations,
   never show them to Ben).
 - `focus "<Focus name>" <YYYY-MM-DD>` — Focus hours of that project since that day.
-- `propose <file.json>` — sends a proposal. It is checked at once (a dry run on
-  the current plan): on an error, fix the file and send again.
+- `check <file.json>` — a dry run of the proposal on the current plan,
+  nothing kept: on an error, fix the file and check again.
+- `apply <file.json>` — applies the whole proposal at once and prints its
+  `id`. Only after Ben agreed (see "Propose, then apply").
+- `undo <id>` — puts the plan back as it was before that proposal. Only right
+  after it: it also undoes what Ben changed in the app since.
 
 Write the proposal file in the session's scratchpad directory.
 
@@ -85,13 +90,13 @@ Closings pending (`closing`) are always done, whatever Ben typed.
    - An open step clearly done: `done_step` (`why` = what shows it). Never
      ask Ben to tick it in the app.
    - A checked step that looks undone (no file, no commit, no hour): ask Ben
-     before sending; never uncheck it silently.
+     in the proposal message; never uncheck it silently.
    Checked steps stay in the app's memory: never remove them.
 2. **Steps Ben deleted** (`removed_steps`, until a `/project` of that
    project has seen them). `kind: reset` = he wanted a new plan: no
    question. A deleted step that looks important (a hand-in, a lab, exam
    preparation, a step others wait for): ask Ben why, in one short
-   question for all of them, before sending. His answer goes in the
+   question for all of them, in the proposal message. His answer goes in the
    notebook (what he skips, what matters to him).
 3. **Measure** (if the project has a `focus` name): `focus` since
    `measure_since`, then a `measure` operation. `steps_done` =
@@ -170,12 +175,39 @@ For each project in `closing` (deleted in the app, waiting to be closed):
   `measures` plus this one), the steps done, h per step. Fold it into the
   notebook too.
 
-## Send
+## Propose, then apply
 
-Then tell Ben in two or three lines what the proposal does and that it
-waits in Project (Today → Review). Name projects and steps, never ids or
-operation numbers. Step titles in the language Ben uses for that project
-(French for his courses); each `why` short, in the same language.
+Write the proposal file, `check` it, then show Ben the proposal **in the
+chat**. Ben reads every line: each must change what he thinks or decides.
+The detail follows the size of the change:
+
+- **Large change** (a project split from zero, a whole replan, many
+  links): the idea, not the list. The hours left and what that asks per
+  day up to the target; the shape of the work (its phases, the kind and
+  number of steps, where the milestones fall); the links between projects
+  in one sentence ("the PF typing steps wait for the TDL typing pass").
+  Never one line per step or per link.
+- **Precise change** (a few steps, a date, one link, a re-estimate Ben
+  asked for): name each change and its reason.
+- **General update** (`/project` alone): one line per project that moves
+  in a way Ben would notice (the h/day, steps found done, a project with
+  one or two steps left); nothing on the others.
+- Never: ids, operation names, measures, the notebook, a `set_left` that
+  moves the trend less than about 20 %, deleted steps marked as seen.
+
+Name projects and steps by their titles. Step titles in the language Ben
+uses for that project (French for his courses); each `why` short, in the
+same language. End with one short line: "Je l'applique ?"
+
+Then:
+- Ben agrees ("ok", "go", "oui"…): `apply` at once, then one line: what is
+  done, and that `undo` puts it back if needed. No check in the app.
+- Ben corrects a detail: change the file, `check`, `apply`, and say the
+  change in one line. A correction that changes the idea: show the new
+  proposal the same way.
+- A proposal with nothing Ben sees in the app (closings of projects he
+  deleted, measures, the notebook, a small `set_left`, deleted steps marked
+  as seen): `apply` without asking, and say it in one line or not at all.
 
 ## Proposal format
 

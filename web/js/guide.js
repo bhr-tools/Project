@@ -214,20 +214,20 @@ function todaySection() {
 }
 
 function projectSection() {
-  const fig = figure('0 0 520 172', '/project reads the plan, Focus and the files, then sends a proposal you review in the app', [
+  const fig = figure('0 0 520 172', '/project reads the plan, Focus and the files, proposes the changes in the chat, then applies them once you agree', [
     block(120, 0, 120, 32, 'box soft', 'Focus: hours') + block(280, 0, 120, 32, 'box soft', 'Course files, repo'),
     `<path d="M180 32 L220 70" class="flow" marker-end="url(#arrow)"/><path d="M340 32 L300 70" class="flow" marker-end="url(#arrow)"/>`,
-    block(0, 72, 110, 40, 'box', 'Project') + block(180, 72, 160, 40, 'box run', '/project in Claude Code') + block(410, 72, 110, 40, 'box acc', 'Review'),
+    block(0, 72, 110, 40, 'box', 'Project') + block(180, 72, 160, 40, 'box run', '/project in Claude Code') + block(410, 72, 110, 40, 'box acc', 'You agree'),
     `<path d="M110 92 H176" class="flow" marker-end="url(#arrow)"/>`,
     text(143, 86, 'context', 'small', 'middle'),
     `<path d="M340 92 H406" class="flow" marker-end="url(#arrow)"/>`,
     text(373, 86, 'proposal', 'small', 'middle'),
     `<path d="M465 112 C 465 160, 55 160, 55 116" class="flow" marker-end="url(#arrow)"/>`,
-    text(260, 166, 'you tick the changes and apply them (undoable)', 'small', 'middle'),
+    text(260, 166, 'it applies them at once (undoable)', 'small', 'middle'),
   ].join(''));
   return section('project', '/project: the only planner',
     pair([
-      p('The app has no AI. ', h('code', {}, '/project'), ' in Claude Code reads the plan, works with everything the computer knows, and sends a ', h('strong', {}, 'proposal'), '. The app checks it at once; you tick and apply it in Today → Review.'),
+      p('The app has no AI. ', h('code', {}, '/project'), ' in Claude Code reads the plan, works with everything the computer knows, and gives you a ', h('strong', {}, 'proposal'), ' in the chat: the idea of the changes, in more detail only when the change is small. Once you agree, it applies it at once; ask it to undo if needed.'),
       h('div', { class: 'g-cmd' }, h('code', {}, '/project'), h('span', {}, 'Brings everything up to date: closes the deleted projects, measures Focus, checks what was really done, asks about the steps you deleted, splits the projects with no step left.')),
       h('div', { class: 'g-cmd' }, h('code', {}, '/project …'), h('span', {}, 'Followed by what you want, in plain French: "replanifie IDM", "TDL et le projet PF sont liés", "je pars du 20 au 27". One proposal, for one project or several.')),
     ], fig));

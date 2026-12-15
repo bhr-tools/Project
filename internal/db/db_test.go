@@ -219,6 +219,12 @@ func TestProposal(t *testing.T) {
 	if _, err := s.AddProposal("bad", "", []Op{{Op: "link", Step: &Ref{ID: 999}, WaitsFor: &Ref{ID: tp4}}}); err == nil {
 		t.Error("bad proposal accepted")
 	}
+	if err := s.CheckProposal("IDM 2", ops); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.Proposals(true); len(list) != 0 {
+		t.Fatal("a check kept the proposal")
+	}
 	id, err := s.AddProposal("IDM 2", "first split", ops)
 	if err != nil {
 		t.Fatal(err)
@@ -530,5 +536,29 @@ func TestPacePeriods(t *testing.T) {
 	}
 	if got, _ := s.PacePeriods(); len(got) != 0 {
 		t.Fatalf("not cleared: %+v", got)
+	}
+}
+
+func TestApplyNew(t *testing.T) {
+	s := open(t)
+	ops := []Op{{Op: "add_project", Ref: "p", Name: ptr("PF"), Date: ptr("2027-01-20"), Focus: ptr("PF")}}
+	if _, err := s.ApplyNew("bad", "", []Op{{Op: "done_step", Step: &Ref{ID: 999}}}); err == nil {
+		t.Error("bad proposal applied")
+	}
+	id, err := s.ApplyNew("PF", "new project", ops)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan, _ := s.Plan("2026-12-15"); len(plan.Projects) != 1 {
+		t.Fatalf("not applied: %+v", plan.Projects)
+	}
+	if open, _ := s.Proposals(false); len(open) != 0 {
+		t.Errorf("an applied proposal waits in Review: %+v", open)
+	}
+	if err := s.UndoApply(id); err != nil {
+		t.Fatal(err)
+	}
+	if plan, _ := s.Plan("2026-12-15"); len(plan.Projects) != 0 {
+		t.Errorf("after undo: %+v", plan.Projects)
 	}
 }

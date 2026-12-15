@@ -314,7 +314,7 @@ export function openSettings() {
         h('button', { type: 'button', class: 'button', onclick: () => recurrenceDialog(null, draw) }, icon('plus'), 'Add')),
       h('section', { class: 'section' },
         h('h3', { class: 'section-title' }, 'Access for /project'),
-        h('p', { class: 'muted small' }, 'A token lets /project in Claude Code read the plan and send proposals, nothing else. Save it in ~/.config/project/token, and this address in ~/.config/project/server.'),
+        h('p', { class: 'muted small' }, 'A token lets /project in Claude Code read the plan and apply the proposals you agree to, nothing else. Save it in ~/.config/project/token, and this address in ~/.config/project/server.'),
         h('div', { class: 'group' }, tokensError ? h('p', { class: 'row muted' }, `Could not load the tokens: ${tokensError}`) : tokens.length ? tokens.map((t) => h('div', { class: 'row' },
           h('span', { class: 'row-title' }, t.name),
           h('span', { class: 'row-meta' }, t.used_at ? `used ${shortDate(t.used_at.slice(0, 10))}` : 'never used'),

@@ -2,7 +2,9 @@
 """Helper of the /project skill: talks to Project and reads Focus.
 
   project.py context                 the plan, as JSON (GET /api/context)
-  project.py propose FILE            sends a proposal (JSON file: title, summary, ops)
+  project.py check FILE              dry run of a proposal (JSON file: title, summary, ops), nothing kept
+  project.py apply FILE              applies a proposal Ben agreed to; prints its id
+  project.py undo ID                 puts the plan back as it was before that proposal
   project.py focus NAME SINCE        Focus hours of the project NAME from SINCE (YYYY-MM-DD) to now
 
 Project: ~/.config/project/server and ~/.config/project/token (Settings →
@@ -77,9 +79,12 @@ def main():
     cmd = sys.argv[1]
     if cmd == "context":
         print(json.dumps(call("project", "GET", "/api/context"), ensure_ascii=False, indent=1))
-    elif cmd == "propose" and len(sys.argv) == 3:
+    elif cmd in ("check", "apply") and len(sys.argv) == 3:
         body = json.loads(pathlib.Path(sys.argv[2]).read_text())
-        print(json.dumps(call("project", "POST", "/api/proposals", body)))
+        print(json.dumps(call("project", "POST", "/api/proposals?mode=" + cmd, body)))
+    elif cmd == "undo" and len(sys.argv) == 3:
+        call("project", "POST", f"/api/proposals/{int(sys.argv[2])}/undo", {})
+        print(json.dumps({"undone": int(sys.argv[2])}))
     elif cmd == "focus" and len(sys.argv) == 4:
         print(json.dumps(focus_hours(sys.argv[2], sys.argv[3]), ensure_ascii=False, indent=1))
     else:

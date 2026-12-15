@@ -68,9 +68,11 @@ and the total: what keeping every date asks (each piece of work counted once).
 
 The app has no AI. `/project` in Claude Code reads the plan
 (`GET /api/context`, with an app token), works with everything the computer
-knows, and sends a **proposal** (`POST /api/proposals`): operations checked at
-once on the current plan, then ticked and applied in the app (Today →
-Review), undoable.
+knows, and shows a **proposal** in the chat, at the detail the change
+deserves. `POST /api/proposals?mode=check` checks its operations on the
+current plan (nothing kept); once Ben agrees, `?mode=apply` applies them at
+once, undoable (`POST /api/proposals/{id}/undo`). Without `mode`, a proposal
+waits in Today → Review, as before.
 
 - `/project` alone brings every project up to date: closings (last Focus
   measure, one closing line), Focus measures, what was really done checked
