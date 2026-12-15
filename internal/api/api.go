@@ -89,7 +89,7 @@ func (a *API) Handler() http.Handler {
 
 	page("GET /api/proposals", a.listProposals)
 	page("POST /api/proposals/{id}/apply", a.applyProposal)
-	page("POST /api/proposals/{id}/dismiss", a.dismissProposal)
+	either("POST /api/proposals/{id}/dismiss", a.dismissProposal)
 	either("POST /api/proposals/{id}/undo", a.undoProposal)
 
 	page("PATCH /api/settings", a.saveSettings)

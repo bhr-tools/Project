@@ -84,6 +84,8 @@ def main():
         print(json.dumps(call("project", "POST", "/api/proposals?mode=" + cmd, body)))
     elif cmd == "undo" and len(sys.argv) == 3:
         call("project", "POST", f"/api/proposals/{int(sys.argv[2])}/undo", {})
+        # Undo opens it again in Review: Ben already said no in the chat.
+        call("project", "POST", f"/api/proposals/{int(sys.argv[2])}/dismiss", {})
         print(json.dumps({"undone": int(sys.argv[2])}))
     elif cmd == "focus" and len(sys.argv) == 4:
         print(json.dumps(focus_hours(sys.argv[2], sys.argv[3]), ensure_ascii=False, indent=1))
