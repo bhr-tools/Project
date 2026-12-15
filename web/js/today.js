@@ -111,7 +111,7 @@ function nextSection(s, cards, others) {
       return h('button', { type: 'button', class: 'row', onclick: () => app.go('projects', { project: p.id }) },
         h('span', { class: ['other-name', p.over && 'over'] }, p.name),
         h('span', { class: 'row-title muted' }, next ? next.title : 'No step',
-          waits.length ? h('span', { class: 'waits small' }, ` · waits for ${waits.map((b) => `${b.project.name} · ${b.step.title}`).join(', ')}`) : null),
+          waits.length ? h('span', { class: 'waits-link small' }, ` · waits for ${waits.map((b) => `${b.project.name} · ${b.step.title}`).join(', ')}`) : null),
         h('span', { class: 'row-meta mono' }, p.demand ? pace(p.demand) : ''));
     })) : null);
 }
@@ -151,7 +151,7 @@ function card(p) {
       h('input', { type: 'checkbox', class: 'check', disabled: blockedBy.length > 0, onchange: () => check(next) }),
       h('span', { class: 'next-title' }, next.title,
         blockedBy.map((b) => h('a', {
-          class: 'waits', href: `#projects/${b.project.id}`,
+          class: 'waits-link', href: `#projects/${b.project.id}`,
           onclick: (e) => { e.preventDefault(); app.go('projects', { project: b.project.id, step: b.step.id }); },
         }, icon('arrowLeft'), `waits for ${b.project.name} · ${b.step.title}`))));
   } else {
@@ -189,7 +189,7 @@ function card(p) {
       openSteps.slice(1).map((x) => h('li', {}, x.title,
         x.waits_for.filter((w) => app.step(w) && !app.step(w).step.done).map((w) => {
           const b = app.step(w);
-          return h('span', { class: 'waits small' }, `waits for ${b.project.name} · ${b.step.title}`);
+          return h('span', { class: 'waits-link small' }, `waits for ${b.project.name} · ${b.step.title}`);
         }))),
       p.unsplit > 0 ? h('li', { class: 'rest' }, `Not split yet ≈ ${hours(p.unsplit)}`) : null) : null);
 }
