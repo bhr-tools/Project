@@ -112,6 +112,12 @@ UPDATE projects SET color = CASE (SELECT count(*) FROM projects q WHERE q.id < p
 	reviewed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX removed_steps_project ON removed_steps(project_id);`,
+	// An Undo used to put the projects back without their colour: take it
+	// back from the latest proposal snapshot that has it.
+	`UPDATE projects SET color = coalesce((
+	SELECT json_extract(j.value, '$.color') FROM proposals pr, json_each(pr.before, '$.projects') j
+	WHERE pr.before <> '' AND json_extract(j.value, '$.id') = projects.id AND coalesce(json_extract(j.value, '$.color'), '') <> ''
+	ORDER BY pr.id DESC LIMIT 1), '') WHERE color = '';`,
 }
 
 // nextColor is the palette colour after the one of the last project created.

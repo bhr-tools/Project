@@ -561,4 +561,19 @@ func TestApplyNew(t *testing.T) {
 	if plan, _ := s.Plan("2026-12-15"); len(plan.Projects) != 0 {
 		t.Errorf("after undo: %+v", plan.Projects)
 	}
+	// Undo keeps the colours of the projects it puts back.
+	if _, err := s.ApplyNew("PF again", "", ops); err != nil {
+		t.Fatal(err)
+	}
+	plan, _ := s.Plan("2026-12-15")
+	id2, err := s.ApplyNew("second", "", []Op{{Op: "set_left", Project: &Ref{ID: plan.Projects[0].ID}, Left: ptr(5.0), Unsplit: ptr(5.0)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UndoApply(id2); err != nil {
+		t.Fatal(err)
+	}
+	if plan, _ := s.Plan("2026-12-15"); len(plan.Projects) != 1 || plan.Projects[0].Color == "" {
+		t.Errorf("after undo: %+v", plan.Projects)
+	}
 }

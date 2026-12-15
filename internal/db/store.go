@@ -89,7 +89,7 @@ func dump(q querier, query string, args ...any) ([]map[string]any, error) {
 
 // The columns a snapshot may put back, per table.
 var snapshotColumns = map[string][]string{
-	"projects":      {"id", "name", "date", "weekly", "step_hours", "unsplit", "first_estimate", "focus", "note", "created", "closing", "single"},
+	"projects":      {"id", "name", "date", "weekly", "step_hours", "unsplit", "first_estimate", "focus", "note", "created", "closing", "single", "color"},
 	"steps":         {"id", "project_id", "title", "position", "milestone", "done", "note"},
 	"links":         {"step_id", "waits_for"},
 	"measures":      {"id", "project_id", "at", "since", "hours", "steps"},
