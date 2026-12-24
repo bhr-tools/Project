@@ -6,11 +6,21 @@ import { app } from './app.js';
 import { paceSection } from './pace.js';
 import { hours, dateLabel, daysLeft, daysShort, shortDate, daysBetween, parseDay, monthName, plural, aim } from './util.js';
 
-const ZOOMS = [
+export const ZOOMS = [
+  { id: '1w', label: '1 week', days: 7 },
+  { id: '2w', label: '2 weeks', days: 14 },
   { id: '6w', label: '6 weeks', days: 42 },
   { id: '3m', label: '3 months', days: 91 },
   { id: 'all', label: 'All', days: null },
 ];
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** "Mon 14" when there is room, else just "14". */
+function dayLabel(day, wide) {
+  const n = day.getUTCDate();
+  return wide ? `${WEEKDAYS[day.getUTCDay()]} ${n}` : String(n);
+}
 
 export function deadlineKeys() {
   return [
@@ -28,22 +38,26 @@ export function renderDeadlines(main) {
   const weekly = s.projects.filter((p) => !p.date && p.weekly);
   const zoom = ZOOMS.find((z) => z.id === (app.ui.zoom || '3m'));
   const last = dated.length ? daysBetween(s.today, dated[dated.length - 1].date) : 0;
-  const span = Math.max(14, zoom.days ?? last + 7);
+  const span = zoom.days ?? Math.max(14, last + 7);
+  // Short window: one mark per day instead of one per month.
+  const daily = span <= 21;
   const pct = (d) => `${Math.max(0, Math.min(100, (d / span) * 100))}%`;
 
   // Month labels and week lines.
   const months = [];
   const start = parseDay(s.today);
-  for (let d = 1; d < span; d++) {
+  for (let d = daily ? 0 : 1; d < span; d++) {
     const day = new Date(start.getTime() + d * 86400000);
-    if (day.getUTCDate() === 1) months.push({ d, label: monthName(day.getUTCMonth()) });
+    if (daily) months.push({ d, label: dayLabel(day, span <= 8) });
+    else if (day.getUTCDate() === 1) months.push({ d, label: monthName(day.getUTCMonth()) });
   }
   const weeks = [];
-  for (let d = (7 - s.weekday) % 7 || 7; d < span; d += 7) weeks.push(d);
+  if (daily) for (let d = 1; d < span; d++) weeks.push(d);
+  else for (let d = (7 - s.weekday) % 7 || 7; d < span; d += 7) weeks.push(d);
 
   const scale = h('div', { class: 'tl-scale' }, months.map((m) => {
     // A month that starts at the very end has no room for its name on a phone.
-    const el = h('span', { class: ['tl-month', m.d > span * 0.8 && 'edge'] }, m.label);
+    const el = h('span', { class: ['tl-month', !daily && m.d > span * 0.8 && 'edge'] }, m.label);
     el.style.left = pct(m.d);
     return el;
   }));
@@ -105,5 +119,5 @@ export function renderDeadlines(main) {
       h('span', { class: 'legend-item' }, h('span', { class: 'tl-date static' }), 'date'),
       h('span', { class: 'legend-item' }, h('span', { class: 'tl-milestone static' }), 'milestone'),
       h('span', { class: 'legend-item' }, h('span', { class: 'tl-today static' }), 'today')),
-    paceSection()));
+    paceSection(zoom.days)));
 }

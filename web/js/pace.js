@@ -113,7 +113,8 @@ export function planPace(due, today, periods) {
 
 // ---------------------------------------------------------------------------
 
-export function paceSection() {
+/** windowDays: how many days from today the chart shows (null: the whole plan). */
+export function paceSection(windowDays = null) {
   const s = app.state;
   if (!s.due?.length) return null;
   const periods = loadPeriods(s.today);
@@ -123,9 +124,9 @@ export function paceSection() {
     h('div', { class: 'section-head' },
       h('h2', { class: 'section-title' }, 'Pace up to each date'),
       h('span', { class: 'section-hint' }, 'The steps: the dated work due by each date. The line: the smoothest pace that keeps them all.')),
-    chart(s, plan, active),
+    chart(s, plan, active, windowDays),
     detail(s, plan),
-    segmentList(s, plan, active),
+    segmentList(s, plan, active, windowDays),
     periodList(s, periods),
     periodForm(s, periods),
     s.weekly + (s.habits || 0) > 0 ? h('p', { class: 'muted small' }, `${[s.weekly > 0 && 'Weekly projects', s.habits > 0 && 'habits'].filter(Boolean).join(' and ').replace(/^h/, 'H')} add ${pace(s.weekly + (s.habits || 0))} on top.`) : null);
@@ -133,34 +134,46 @@ export function paceSection() {
 
 const PAD = { l: 44, r: 16, t: 16, b: 34 };
 
-function chart(s, plan, periods) {
+function chart(s, plan, periods, windowDays) {
   // A phone draws on a narrower page: the whole span fits, the text keeps its size.
   const W = matchMedia('(max-width: 768px)').matches ? 400 : 1000;
   const H = 280;
   const { rates, K, points } = plan;
-  const total = points.reduce((a, p) => a + p.hours, 0);
-  const span = K + 1;
+  // A short window cuts the plan: what lies after it is not drawn, and the
+  // height fits what is inside (else a week would be a flat line).
+  const span = windowDays ? Math.min(windowDays, K + 1) : K + 1;
+  const inside = points.filter((p) => p.at <= span);
+  const total = inside.reduce((a, p) => a + p.hours, 0);
   const x = (d) => PAD.l + (d / span) * (W - PAD.l - PAD.r);
   const done = [0];
   for (let k = 0; k < K; k++) done.push(done[k] + rates[k]);
-  const top = Math.max(total, done[K], 1) * 1.08;
+  const top = Math.max(total, done[Math.min(K, span)], 1) * 1.08;
   const y = (v) => H - PAD.b - (v / top) * (H - PAD.t - PAD.b);
 
   // Staircase: flat, then up at each due day.
   let stairs = `M${x(0)} ${y(0)}`;
   let cum = 0;
-  for (const p of points) {
+  for (const p of inside) {
     cum += p.hours;
     stairs += `H${x(p.at)}V${y(cum)}`;
   }
   stairs += `H${x(span)}`;
-  const line = done.map((v, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)} ${y(v).toFixed(1)}`).join('');
+  const line = done.slice(0, span + 1).map((v, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)} ${y(v).toFixed(1)}`).join('');
 
   // Months and weeks.
   const grid = [];
   const start = parseDay(s.today);
-  for (let d = 1; d < span; d++) {
+  const daily = span <= 21;
+  for (let d = daily ? 0 : 1; d < span; d++) {
     const day = new Date(start.getTime() + d * 86400000);
+    if (daily) {
+      // One label a day (with the weekday when there is room), centred on its day.
+      const n = day.getUTCDate();
+      const label = span <= 8 ? `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day.getUTCDay()]} ${n}` : String(n);
+      if (d > 0) grid.push(`<line x1="${x(d)}" y1="${PAD.t}" x2="${x(d)}" y2="${H - PAD.b}" class="week"/>`);
+      grid.push(`<text x="${(x(d) + x(d + 1)) / 2}" y="${H - PAD.b + 16}" class="month" text-anchor="middle">${label}</text>`);
+      continue;
+    }
     if (day.getUTCDay() === 1) grid.push(`<line x1="${x(d)}" y1="${PAD.t}" x2="${x(d)}" y2="${H - PAD.b}" class="week"/>`);
     if (day.getUTCDate() === 1) grid.push(`<text x="${x(d) + 3}" y="${H - PAD.b + 16}" class="month">${monthName(day.getUTCMonth()).slice(0, 3)}</text>`);
   }
@@ -169,23 +182,29 @@ function chart(s, plan, periods) {
   // Periods set by hand: a band with their pace.
   const bands = periods.map((p) => {
     const a = Math.max(0, daysBetween(s.today, p.from));
-    const b = daysBetween(s.today, p.to) + 1;
-    if (b <= 0) return '';
+    const b = Math.min(span, daysBetween(s.today, p.to) + 1);
+    if (b <= 0 || a >= span) return '';
     return `<rect x="${x(a)}" y="${PAD.t}" width="${x(b) - x(a)}" height="${H - PAD.t - PAD.b}" class="band"/>`
       + `<text x="${(x(a) + x(b)) / 2}" y="${PAD.t + 14}" class="band-label" text-anchor="middle">${esc(p.label || 'Period')} · ${p.rate} h/d</text>`;
   });
 
-  // The pace of each free run, on the line.
-  const labels = plan.segments.filter((g) => !g.fixed && g.to - g.from >= 2).map((g) => {
-    const mid = (g.from + g.to + 1) / 2;
-    return `<text x="${x(mid)}" y="${y(done[Math.round(mid)]) - 10}" class="seg-label" text-anchor="middle">${g.rate.toFixed(1)} h/d</text>`;
+  // The pace of each free run, on the line, when its label fits in the width
+  // it has (a run of 3 days is too narrow on 3 months, wide enough on a week).
+  const LABEL_WIDTH = 64;
+  const labels = plan.segments.filter((g) => !g.fixed && g.from < span).map((g) => {
+    const to = Math.min(g.to, span - 1);
+    const width = ((to - g.from + 1) / span) * (W - PAD.l - PAD.r);
+    if (width < LABEL_WIDTH) return '';
+    const mid = (g.from + to + 1) / 2;
+    const at = (done[g.from] + done[to + 1]) / 2;
+    return `<text x="${x(mid)}" y="${y(at) - 10}" class="seg-label" text-anchor="middle">${g.rate.toFixed(1)} h/d</text>`;
   });
 
   // Each step: the marks of the dates that make it (filled diamond: a
   // project's date, hollow: a milestone) in the project's colour, side by
   // side on its corner; a wide hit area (hover: title; click: detail).
   cum = 0;
-  const dots = points.map((p) => {
+  const dots = inside.map((p) => {
     cum += p.hours;
     const sel = app.ui.paceDay === p.day;
     const names = p.marks.map((m) => `${app.project(m.project)?.name ?? 'A project'} (${m.kind})`).join(', ');
@@ -246,13 +265,15 @@ function detail(s, plan) {
 /** "Fri 11 Dec", never the year: the list stays on one line. */
 const short = (d) => dateLabel(d, d);
 
-function segmentList(s, plan, active) {
+function segmentList(s, plan, active, windowDays) {
+  const limit = windowDays ? Math.min(windowDays, plan.K + 1) : Infinity;
   const day = (k) => addDays(s.today, k);
   return h('div', { class: 'group pace-list' },
     plan.short.length ? h('div', { class: 'row pace-short' },
       h('span', { class: 'row-title' }, `${dateLabel(plan.short[0].day, s.today)}: ${hours(plan.short[0].hours)} due cannot be done at the pace set`,
         plan.short.length > 1 ? ` (and ${plural(plan.short.length - 1, 'later date')})` : '')) : null,
-    plan.segments.map((g) => {
+    plan.segments.filter((g) => g.from < limit).map((g0) => {
+      const g = { ...g0, to: Math.min(g0.to, limit - 1) };
       const n = g.to - g.from + 1;
       const period = g.fixed ? active.find((p) => p.from <= day(g.from) && p.to >= day(g.from)) : null;
       return h('div', { class: ['row', g.fixed && 'pace-fixed'] },

@@ -250,6 +250,13 @@ def main():
             shot(page, "d07-deadlines")
             page.get_by_role("button", name="6 weeks").click()
             shot(page, "d08-deadlines-6w")
+            # Short windows: a mark per day, the pace chart cut to the same window.
+            for name in ("1 week", "2 weeks"):
+                page.get_by_role("button", name=name).click()
+                expect(page.locator(".pace-chart svg")).to_be_visible()
+                expect(page.locator(".pace-chart .month").first).to_be_visible()
+            shot(page, "d08b-deadlines-2w")
+            page.get_by_role("button", name="6 weeks").click()
             # The pace: a period tried at 0 h/day raises the pace around it.
             pace_before = page.locator(".pace-rate").first.inner_text()
             form = page.locator(".pace-form")

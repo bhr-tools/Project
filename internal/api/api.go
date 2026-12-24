@@ -63,6 +63,9 @@ func (a *API) Handler() http.Handler {
 	}
 
 	a.auth.Routes(mux)
+	// The widget, on the tailnet: these two alone take no password or token.
+	mux.HandleFunc("GET /api/today", a.getToday)
+	mux.HandleFunc("POST /api/today/done", a.postTodayDone)
 	page("GET /api/state", a.state)
 	either("GET /api/context", a.context)
 	either("POST /api/proposals", a.addProposal)
